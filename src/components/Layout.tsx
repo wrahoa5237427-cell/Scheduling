@@ -7,7 +7,7 @@ import { getThemePref, resolveTheme, setThemePref } from '../lib/theme';
 import { remainingSeconds } from '../lib/timer';
 import {
   BrandMark, IconCalendar, IconChart, IconFolder, IconHome, IconLogout, IconMoon, IconMore, IconPhone, IconSliders, IconSun,
-  IconTarget, IconTasks, IconTimer,
+  IconHourglass, IconTarget, IconTasks, IconTimer,
 } from './icons';
 
 const NAV_MAIN = [
@@ -18,6 +18,7 @@ const NAV_MAIN = [
 ];
 const NAV_MORE = [
   { to: '/goals', label: 'Mục tiêu', icon: IconTarget, end: false },
+  { to: '/countdown', label: 'Đếm ngược', icon: IconHourglass, end: false },
   { to: '/progress', label: 'Tiến độ', icon: IconChart, end: false },
   { to: '/projects', label: 'Dự án', icon: IconFolder, end: false },
   { to: '/environment', label: 'Dọn môi trường', icon: IconPhone, end: false },

@@ -40,7 +40,7 @@ Cần Node 20 trở lên để chạy app. `npm test` chạy TypeScript trực t
 
 ## Thiết lập Supabase
 
-1. Tạo một project Supabase **mới**, mở SQL Editor, dán toàn bộ `supabase/migrations/20261201000000_schema.sql` và bấm Run (hoặc `supabase db push`). Chỉ một file, chạy một lần. File tự kiểm tra ở cuối và hủy cả giao dịch nếu có gì sai.
+1. Tạo một project Supabase **mới**, mở SQL Editor, chạy lần lượt từng file trong `supabase/migrations/` theo thứ tự tên: `20261201000000_schema.sql`, `20261202000000_countdowns.sql` rồi `20261203000000_limits_and_error_log.sql` (dán từng file vào SQL Editor và bấm Run, hoặc `supabase db push`). Mỗi file chạy một lần; file schema tự kiểm tra ở cuối và hủy cả giao dịch nếu có gì sai.
    Đang dùng một project cũ từ bản trước (có bảng `areas` dùng chung và cột `*_legacy`)? File trên sẽ báo lỗi và không đổi gì. Hoặc tạo project mới, hoặc chạy `supabase/reset_dev.sql` trước (**xóa sạch dữ liệu ứng dụng**, không hoàn tác được) rồi mới chạy schema.
 2. Lấy **Project URL** và **publishable key** ở Project Settings > API.
 3. Authentication > Providers > Email: nếu không muốn xác nhận email thì tắt "Confirm email".
@@ -53,6 +53,7 @@ Cần Node 20 trở lên để chạy app. `npm test` chạy TypeScript trực t
 | --- | --- |
 | `VITE_SUPABASE_URL` | URL project Supabase |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Publishable (anon) key. An toàn để lộ ở trình duyệt vì đã có RLS. Không bao giờ dùng service_role key ở đây. |
+| `VITE_CONTACT_EMAIL` | (Không bắt buộc) Email liên hệ hiện ở cuối trang Quyền riêng tư và Điều khoản. |
 
 ## Deploy lên Vercel
 
@@ -83,3 +84,10 @@ Cần Node 20 trở lên để chạy app. `npm test` chạy TypeScript trực t
 - Timer đồng bộ giữa các thiết bị (bảng `active_timer`)
 - Option "đánh dấu xong" ngay khi kết thúc phiên focus gắn với một việc
 - Lặp lại việc theo lịch (recurring)
+
+## Theo dõi lỗi và giới hạn dung lượng
+
+- Khi giao diện gặp lỗi, trình duyệt của người đã đăng nhập gửi một báo lỗi kỹ thuật (thông báo lỗi, vết gọi hàm, đường dẫn, loại trình duyệt; không kèm nội dung người dùng nhập) vào bảng `client_errors`. Xem lỗi gần đây trong SQL Editor:
+  `select created_at, path, message from public.client_errors order by created_at desc limit 50;`
+- Dọn báo lỗi cũ: `delete from public.client_errors where created_at < now() - interval '30 days';`
+- Mỗi tài khoản có trần số dòng cho từng bảng (ví dụ 60 lĩnh vực, 10.000 việc, 50.000 phiên học, 200 mốc đếm ngược), do trigger `enforce_row_limit` áp ở DB. Muốn đổi trần, tạo lại trigger của bảng đó với con số mới (xem `20261203000000_limits_and_error_log.sql`).

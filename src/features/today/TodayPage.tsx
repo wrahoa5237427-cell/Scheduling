@@ -18,6 +18,7 @@ import { formatMinutes } from '../../lib/format';
 import { effectiveTargets, sumByArea } from '../../lib/stats';
 import { useNow } from '../../lib/useNow';
 import type { Area, Energy, Task } from '../../types';
+import { CountdownStrip } from '../countdown/CountdownStrip';
 import { ScrollBlock } from '../drift/ScrollBlock';
 import { StreakBlock } from '../streak/StreakBlock';
 import { QuickAdd } from '../tasks/QuickAdd';
@@ -282,6 +283,8 @@ export function TodayPage() {
               )}
             </section>
           )}
+
+          <CountdownStrip />
 
           {hasRibbon && view.phase !== 'rest' && (
             <section className="section" aria-label="Dải thời gian trong ngày">

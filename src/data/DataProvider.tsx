@@ -9,9 +9,10 @@ import { TIMER_STORAGE_KEY, activePlanBlockId } from '../lib/timer';
 import type {
   Area, AreaInput, DayState, DriftDay, DriftLog, DriftLogInput, Experiment, ExperimentInput, ExperimentStatus,
   FixedBlock, FixedBlockInput, PlanBlock, PlanBlockInput, Prefs, Project, ProjectInput, ProjectStatus, Task,
-  TaskInput, Thought, TimeEntry, TimeEntryInput, Urge, UrgeInput, WeeklyGoal,
+  Countdown, CountdownInput, TaskInput, Thought, TimeEntry, TimeEntryInput, Urge, UrgeInput, WeeklyGoal,
 } from '../types';
 import * as api from './api';
+import { sortCountdowns } from '../lib/countdown';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -38,6 +39,7 @@ interface DataValue {
   dayStates: DayState[];
   restDays: ReadonlySet<string>;
   thoughts: Thought[];
+  countdowns: Countdown[]; // chưa xong trước, theo hạn gần nhất
   prefs: Prefs;
   today: string;
   weekStart: string;
@@ -73,6 +75,9 @@ interface DataValue {
   setDayState: (patch: Partial<Omit<DayState, 'day'>>, day?: string) => Promise<boolean>;
   addThought: (body: string) => Promise<boolean>;
   resolveThought: (id: string) => Promise<boolean>;
+  createCountdown: (input: CountdownInput) => Promise<Countdown | null>;
+  editCountdown: (id: string, patch: Partial<CountdownInput> & { done?: boolean }) => Promise<Countdown | null>;
+  removeCountdown: (id: string) => Promise<boolean>;
   savePrefs: (patch: Partial<Prefs>) => Promise<boolean>;
   addDrift: (input: DriftLogInput) => Promise<DriftLog | null>;
   removeDrift: (id: string) => Promise<boolean>;
@@ -111,6 +116,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<PlanBlock[]>([]);
   const [dayStates, setDayStates] = useState<DayState[]>([]);
   const [thoughts, setThoughts] = useState<Thought[]>([]);
+  const [countdowns, setCountdowns] = useState<Countdown[]>([]);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [driftLogs, setDriftLogs] = useState<DriftLog[]>([]);
   const [driftDays, setDriftDays] = useState<DriftDay[]>([]);
@@ -141,7 +147,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const ws = weekStartISO(now);
         const entriesSince = parseISODate(addDays(ws, -49)).toISOString();
         const sinceDay = addDays(todayISO(now), -60);
-        const [a, t, p, e, g, fb, pb, ds, th, pr, dl, dd, ug, ex] = await Promise.all([
+        const [a, t, p, e, g, fb, pb, ds, th, pr, dl, dd, ug, ex, cd] = await Promise.all([
           api.fetchAreas(),
           api.fetchTasks(),
           api.fetchProjects(),
@@ -156,6 +162,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           api.fetchDriftDays(sinceDay),
           api.fetchUrges(sinceDay),
           api.fetchExperiments(),
+          // Thiếu bảng countdowns (chưa chạy migration) thì chỉ mất tính năng đếm ngược, không làm hỏng cả app.
+          api.fetchCountdowns().catch((): Countdown[] => []),
         ]);
         setAllAreas(a);
         setTasks(t);
@@ -171,6 +179,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setDriftDays(dd);
         setUrges(ug);
         setExperiments(ex);
+        setCountdowns(sortCountdowns(cd));
         setStatus('ready');
         setError(null);
       } catch (e) {
@@ -488,6 +497,35 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [guard],
   );
 
+  // ---- countdowns
+  const createCountdown = useCallback(
+    async (input: CountdownInput) => {
+      const row = await guard('Không lưu được mốc đếm ngược', () => api.insertCountdown(input));
+      if (row) setCountdowns((prev) => sortCountdowns([...prev, row]));
+      return row;
+    },
+    [guard],
+  );
+  const editCountdown = useCallback(
+    async (id: string, patch: Partial<CountdownInput> & { done?: boolean }) => {
+      const row = await guard('Không lưu được mốc đếm ngược', () => api.updateCountdown(id, patch));
+      if (row) setCountdowns((prev) => sortCountdowns(prev.map((c) => (c.id === row.id ? row : c))));
+      return row;
+    },
+    [guard],
+  );
+  const removeCountdown = useCallback(
+    async (id: string) => {
+      const ok = await guard('Không xóa được mốc đếm ngược', async () => {
+        await api.deleteCountdown(id);
+        return true;
+      });
+      if (ok) setCountdowns((prev) => prev.filter((c) => c.id !== id));
+      return ok === true;
+    },
+    [guard],
+  );
+
   // ---- prefs
   const savePrefs = useCallback(
     async (patch: Partial<Prefs>) => {
@@ -568,20 +606,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DataValue>(
     () => ({
       status, error, reload: () => load(false), userId,
-      areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates, restDays, thoughts, prefs,
+      areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates, restDays, thoughts, countdowns, prefs,
       today, weekStart, driftLogs, driftDays, urges, experiments,
       createAreas, editArea, createTask, editTask, setTaskDone, removeTask,
       createProject, editProject, removeProject, addEntry, removeEntry, saveGoals,
       addFixedBlocks, removeFixedBlock, loadPlanRange, replacePlan, addPlanBlock, editPlanBlock, removePlanBlock,
-      setDayState, addThought, resolveThought, savePrefs,
+      setDayState, addThought, resolveThought, createCountdown, editCountdown, removeCountdown, savePrefs,
       addDrift, removeDrift, saveDriftDay, addUrge, startExperiment, finishExperiment, deleteAccount,
     }),
     [
       status, error, load, userId, areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates,
-      restDays, thoughts, prefs, today, weekStart, createAreas, editArea, createTask, editTask, setTaskDone,
+      restDays, thoughts, countdowns, prefs, today, weekStart, createAreas, editArea, createTask, editTask, setTaskDone,
       removeTask, createProject, editProject, removeProject, addEntry, removeEntry, saveGoals, addFixedBlocks,
       removeFixedBlock, loadPlanRange, replacePlan, addPlanBlock, editPlanBlock, removePlanBlock, setDayState,
-      addThought, resolveThought, savePrefs, driftLogs, driftDays, urges, experiments,
+      addThought, resolveThought, createCountdown, editCountdown, removeCountdown, savePrefs, driftLogs, driftDays, urges, experiments,
       addDrift, removeDrift, saveDriftDay, addUrge, startExperiment, finishExperiment, deleteAccount,
     ],
   );

@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { IconChart, IconFolder, IconLogout, IconPhone, IconSliders, IconTarget } from '../../components/icons';
+import { IconChart, IconFolder, IconHourglass, IconLogout, IconPhone, IconSliders, IconTarget } from '../../components/icons';
 import { useAuth } from '../auth/AuthProvider';
 
 const LINKS = [
   { to: '/goals', label: 'Mục tiêu và lĩnh vực', icon: IconTarget },
+  { to: '/countdown', label: 'Đếm ngược', icon: IconHourglass },
   { to: '/progress', label: 'Tiến độ', icon: IconChart },
   { to: '/projects', label: 'Dự án', icon: IconFolder },
   { to: '/environment', label: 'Dọn môi trường', icon: IconPhone },
@@ -35,6 +36,9 @@ export function MorePage() {
             Đăng xuất
           </button>
         </div>
+        <p className="legal-note">
+          <Link to="/privacy">Quyền riêng tư</Link> · <Link to="/terms">Điều khoản sử dụng</Link>
+        </p>
       </div>
     </div>
   );

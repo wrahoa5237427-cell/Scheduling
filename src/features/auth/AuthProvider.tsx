@@ -7,6 +7,8 @@ interface AuthValue {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirm: boolean }>;
+  resetPassword: (email: string) => Promise<string | null>;
+  setPassword: (password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 }
 
@@ -17,6 +19,8 @@ function translateAuthError(message: string): string {
   if (m.includes('invalid login credentials')) return 'Email hoặc mật khẩu không đúng.';
   if (m.includes('email not confirmed')) return 'Email chưa được xác nhận. Hãy kiểm tra hộp thư.';
   if (m.includes('already registered')) return 'Email này đã có tài khoản. Hãy đăng nhập.';
+  if (m.includes('different from the old password')) return 'Mật khẩu mới phải khác mật khẩu cũ.';
+  if (m.includes('session missing')) return 'Phiên đăng nhập đã hết hạn. Hãy mở lại liên kết trong email, hoặc đăng nhập lại.';
   if (m.includes('password should be')) return 'Mật khẩu cần ít nhất 8 ký tự.';
   if (m.includes('rate limit')) return 'Thử quá nhiều lần. Hãy đợi một lát rồi thử lại.';
   return message;
@@ -54,13 +58,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null, needsConfirm: data.session === null };
   }, []);
 
+  const resetPassword = useCallback(async (email: string) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+    return error ? translateAuthError(error.message) : null;
+  }, []);
+
+  const setPassword = useCallback(async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    return error ? translateAuthError(error.message) : null;
+  }, []);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
   }, []);
 
   const value = useMemo(
-    () => ({ session, loading, signIn, signUp, signOut }),
-    [session, loading, signIn, signUp, signOut],
+    () => ({ session, loading, signIn, signUp, resetPassword, setPassword, signOut }),
+    [session, loading, signIn, signUp, resetPassword, setPassword, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -22,6 +22,10 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then(
 const PausePage = lazy(() => import('./features/pause/PausePage').then((m) => ({ default: m.PausePage })));
 const EnvironmentPage = lazy(() => import('./features/environment/EnvironmentPage').then((m) => ({ default: m.EnvironmentPage })));
 const SetupPage = lazy(() => import('./features/onboarding/SetupPage').then((m) => ({ default: m.SetupPage })));
+const CountdownPage = lazy(() => import('./features/countdown/CountdownPage').then((m) => ({ default: m.CountdownPage })));
+const ResetPasswordPage = lazy(() => import('./features/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const PrivacyPage = lazy(() => import('./features/legal/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./features/legal/LegalPages').then((m) => ({ default: m.TermsPage })));
 
 function ConfigMissing() {
   return (
@@ -95,7 +99,18 @@ export default function App() {
       </div>
     );
   }
-  if (!session) return <LoginPage />;
+  if (!session) {
+    // Điều khoản và quyền riêng tư phải xem được khi chưa đăng nhập (đăng ký xong mới đồng ý thì quá muộn).
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="privacy" element={<PrivacyPage />} />
+          <Route path="terms" element={<TermsPage />} />
+          <Route path="*" element={<LoginPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   return (
     <DataProvider key={session.user.id}>
       <DataGate>
@@ -104,12 +119,16 @@ export default function App() {
             <Routes>
               <Route path="setup" element={<SetupPage />} />
               <Route path="pause" element={<PausePage />} />
+              <Route path="reset-password" element={<ResetPasswordPage />} />
+              <Route path="privacy" element={<PrivacyPage />} />
+              <Route path="terms" element={<TermsPage />} />
               <Route element={<Layout />}>
                 <Route index element={<TodayPage />} />
                 <Route path="week" element={<WeekPage />} />
                 <Route path="focus" element={<FocusPage />} />
                 <Route path="tasks" element={<TasksPage />} />
                 <Route path="goals" element={<GoalsPage />} />
+                <Route path="countdown" element={<CountdownPage />} />
                 <Route path="progress" element={<ProgressPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
                 <Route path="environment" element={<EnvironmentPage />} />

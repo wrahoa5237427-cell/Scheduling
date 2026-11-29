@@ -278,6 +278,9 @@ export function SettingsPage() {
           </button>
         </div>
         <p className="hint">Dữ liệu của bạn chỉ bạn xem được. Bạn có thể xóa vĩnh viễn tài khoản cùng mọi dữ liệu bất cứ lúc nào.</p>
+        <p className="hint">
+          <Link to="/reset-password">Đổi mật khẩu</Link> · <Link to="/privacy">Quyền riêng tư</Link> · <Link to="/terms">Điều khoản sử dụng</Link>
+        </p>
         <div>
           <button type="button" className="btn btn-danger" onClick={() => { setDelText(''); setDelOpen(true); }}>
             Xóa tài khoản và dữ liệu

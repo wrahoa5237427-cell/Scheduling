@@ -174,3 +174,12 @@ export function BrandMark({ size = 28 }: { size?: number }) {
     </svg>
   );
 }
+
+export const IconHourglass = icon(
+  <>
+    <path d="M6 3h12" />
+    <path d="M6 21h12" />
+    <path d="M8 3v4l4 5-4 5v4" />
+    <path d="M16 3v4l-4 5 4 5v4" />
+  </>,
+);

@@ -129,6 +129,18 @@ export interface Thought {
   created_at: string;
 }
 
+/** Mốc đếm ngược tới một mục tiêu lớn (kỳ thi, hạn nộp...). due_at là ISO có múi giờ, hiển thị theo giờ local. */
+export interface Countdown {
+  id: string;
+  title: string;
+  due_at: string;
+  area_id: AreaId | null;
+  note: string | null;
+  done: boolean;
+  created_at: string;
+}
+export type CountdownInput = Pick<Countdown, 'title' | 'due_at' | 'area_id' | 'note'>;
+
 /** Thiết lập cá nhân, lưu dạng JSON trong user_settings.prefs. */
 export interface Prefs {
   wake_min: number; // giờ bắt đầu ngày (phút từ 00:00)

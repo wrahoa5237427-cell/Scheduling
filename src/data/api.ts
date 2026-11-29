@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import type {
   Area, AreaInput, DayState, DriftDay, DriftLog, DriftLogInput, Experiment, ExperimentInput, ExperimentStatus,
   FixedBlock, FixedBlockInput, PlanBlock, PlanBlockInput, Prefs, Project, ProjectInput, ProjectStatus, Task,
-  TaskInput, TaskStatus, Thought, TimeEntry, TimeEntryInput, Urge, UrgeInput, WeeklyGoal,
+  Countdown, CountdownInput, TaskInput, TaskStatus, Thought, TimeEntry, TimeEntryInput, Urge, UrgeInput, WeeklyGoal,
 } from '../types';
 
 function check(error: { message: string } | null): void {
@@ -238,6 +238,28 @@ export async function insertThought(body: string): Promise<Thought> {
 }
 export async function resolveThought(id: string): Promise<void> {
   const { error } = await supabase.from('thoughts').update({ resolved: true }).eq('id', id);
+  check(error);
+}
+
+// ---- countdowns (đếm ngược tới mốc lớn)
+const CD_COLS = 'id, title, due_at, area_id, note, done, created_at';
+export async function fetchCountdowns(): Promise<Countdown[]> {
+  const { data, error } = await supabase.from('countdowns').select(CD_COLS).order('due_at', { ascending: true }).limit(300);
+  check(error);
+  return (data ?? []) as Countdown[];
+}
+export async function insertCountdown(input: CountdownInput): Promise<Countdown> {
+  const { data, error } = await supabase.from('countdowns').insert(input).select(CD_COLS).single();
+  check(error);
+  return data as Countdown;
+}
+export async function updateCountdown(id: string, patch: Partial<CountdownInput> & { done?: boolean }): Promise<Countdown> {
+  const { data, error } = await supabase.from('countdowns').update(patch).eq('id', id).select(CD_COLS).single();
+  check(error);
+  return data as Countdown;
+}
+export async function deleteCountdown(id: string): Promise<void> {
+  const { error } = await supabase.from('countdowns').delete().eq('id', id);
   check(error);
 }
 

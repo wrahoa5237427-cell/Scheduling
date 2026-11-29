@@ -1094,3 +1094,103 @@ body[data-focus-mode] .page {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+
+/* ---------- đếm ngược ---------- */
+.cd-list {
+  display: grid;
+  gap: var(--s-3);
+}
+.cd-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-3) var(--s-4);
+  align-items: center;
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.cd-card.is-done {
+  background: var(--surface-2);
+}
+.cd-card.is-done .cd-title {
+  color: var(--text-2);
+}
+.cd-main {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.cd-title {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.cd-count {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+.cd-big {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.cd-card.is-near .cd-big {
+  color: var(--warn-ink);
+}
+.cd-unit,
+.cd-precise {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cd-actions {
+  grid-column: 1 / -1;
+}
+.cd-chip {
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .cd-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cd-count {
+    grid-row: 1;
+    justify-items: start;
+    text-align: left;
+  }
+}
+
+/* ---------- trang pháp lý ---------- */
+.legal-page {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-4) var(--s-8);
+}
+.legal-page h2 {
+  margin-top: var(--s-4);
+  font-size: var(--fs-lg);
+}
+.legal-page p,
+.legal-page li {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.legal-page ul {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.legal-note {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
