@@ -2,122 +2,88 @@ import { useState, type FormEvent } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { IconAlert } from '../../components/icons';
 import { useData } from '../../data/DataProvider';
-import { areaName } from '../../lib/areas';
-import type { Project, ProjectStatus } from '../../types';
 
-export function ProjectDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
+export function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={project !== null} onClose={onClose} title="Sửa project">
-      {project && <ProjectForm project={project} onClose={onClose} />}
+    <Dialog open={open} onClose={onClose} title="Thêm dự án">
+      <ProjectForm onClose={onClose} />
     </Dialog>
   );
 }
 
-function ProjectForm({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { editProject, removeProject, tasks } = useData();
-  const [name, setName] = useState(project.name);
-  const [description, setDescription] = useState(project.description ?? '');
-  const [status, setStatus] = useState<ProjectStatus>(project.status);
-  const [nameError, setNameError] = useState<string | null>(null);
+function ProjectForm({ onClose }: { onClose: () => void }) {
+  const { areas, createProject } = useData();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [areaId, setAreaId] = useState(areas[0]?.id ?? '');
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const taskCount = tasks.filter((t) => t.project_id === project.id).length;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     const trimmed = name.trim();
-    if (!trimmed) {
-      setNameError('Hãy nhập tên project.');
-      return;
-    }
-    setNameError(null);
+    if (!trimmed) return setError('Hãy nhập tên dự án.');
+    if (!areaId) return setError('Hãy tạo ít nhất một lĩnh vực trước.');
+    setError(null);
     setBusy(true);
-    const ok = await editProject(project.id, {
-      name: trimmed,
-      description: description.trim() === '' ? null : description.trim(),
-      status,
-    });
+    const row = await createProject({ name: trimmed, area_id: areaId, description: description.trim() || null });
     setBusy(false);
-    if (ok) onClose();
-  }
-
-  async function onDelete() {
-    if (busy) return;
-    const extra = taskCount > 0 ? ` ${taskCount} việc trong project sẽ được giữ lại nhưng không còn thuộc project nào.` : '';
-    if (!window.confirm(`Xóa project này?${extra}`)) return;
-    setBusy(true);
-    const ok = await removeProject(project.id);
-    setBusy(false);
-    if (ok) onClose();
+    if (row) onClose();
   }
 
   return (
-    <form onSubmit={onSubmit}>
-      <div className="form-grid">
-        <div className="field span-2">
-          <label htmlFor="project-name">Tên project</label>
-          <input
-            id="project-name"
-            className="input"
-            value={name}
-            maxLength={100}
-            data-autofocus
-            aria-invalid={nameError !== null}
-            aria-describedby={nameError ? 'project-name-err' : undefined}
-            onChange={(e) => setName(e.target.value)}
-          />
-          {nameError && (
-            <p id="project-name-err" className="field-error" role="alert">
-              <IconAlert width={16} height={16} />
-              {nameError}
-            </p>
-          )}
-        </div>
-
-        <div className="field">
-          <span className="field-label">Lĩnh vực</span>
-          <p style={{ minHeight: 'var(--control-h)', display: 'flex', alignItems: 'center' }}>
-            {areaName(project.area_id)}
+    <form className="form" onSubmit={onSubmit}>
+      <div className="field">
+        <label className="label" htmlFor="project-name">
+          Tên dự án
+        </label>
+        <input
+          id="project-name"
+          className="input"
+          value={name}
+          maxLength={120}
+          data-autofocus
+          aria-invalid={error !== null}
+          onChange={(e) => setName(e.target.value)}
+        />
+        {error && (
+          <p className="field-error" role="alert">
+            <IconAlert size={16} />
+            {error}
           </p>
-        </div>
-
-        <div className="field">
-          <label htmlFor="project-status">Trạng thái</label>
-          <select
-            id="project-status"
-            className="select"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-          >
-            <option value="ACTIVE">Đang làm</option>
-            <option value="COMPLETED">Đã hoàn thành</option>
-            <option value="ARCHIVED">Lưu trữ</option>
-          </select>
-        </div>
-
-        <div className="field span-2">
-          <label htmlFor="project-desc">Mô tả (không bắt buộc)</label>
-          <textarea
-            id="project-desc"
-            className="textarea"
-            value={description}
-            maxLength={2000}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
+        )}
       </div>
-
+      <div className="field">
+        <label className="label" htmlFor="project-area">
+          Lĩnh vực
+        </label>
+        <select id="project-area" className="select" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+          {areas.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="project-desc">
+          Mô tả (không bắt buộc)
+        </label>
+        <textarea
+          id="project-desc"
+          className="textarea"
+          value={description}
+          maxLength={2000}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
-        </button>
         <button type="button" className="btn btn-quiet" onClick={onClose}>
           Hủy
         </button>
-        <span className="spacer" />
-        <button type="button" className="btn btn-danger" onClick={onDelete} disabled={busy}>
-          Xóa project
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Đang lưu…' : 'Tạo dự án'}
         </button>
       </div>
     </form>

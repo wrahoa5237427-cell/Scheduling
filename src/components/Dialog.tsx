@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconClose } from './icons';
 
 interface DialogProps {
@@ -11,6 +11,7 @@ interface DialogProps {
 /** Dùng thẻ <dialog> gốc: tự có focus trap, ESC để đóng, trả focus về nút đã mở. */
 export function Dialog({ open, onClose, title, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const el = ref.current;
@@ -27,7 +28,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
     <dialog
       ref={ref}
       className="dialog"
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
@@ -36,7 +37,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
       {open && (
         <div className="dialog-body">
           <div className="dialog-head">
-            <h2 id="dialog-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Đóng">
               <IconClose />
             </button>

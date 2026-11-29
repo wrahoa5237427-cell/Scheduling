@@ -1,131 +1,88 @@
-import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '../../components/EmptyState';
-import { IconClose } from '../../components/icons';
+import { Segmented } from '../../components/ui';
 import { useData } from '../../data/DataProvider';
-import { AREAS, AREA_IDS } from '../../lib/areas';
+import { areaMap } from '../../lib/areas';
 import { bucketTasks } from '../../lib/stats';
-import type { AreaId } from '../../types';
+import type { Task } from '../../types';
 import { QuickAdd } from './QuickAdd';
-import { TaskList } from './TaskList';
+import { TaskDialog } from './TaskDialog';
+import { TaskRow } from './TaskRow';
 
-const VIEWS = [
-  { key: 'today', label: 'Hôm nay' },
-  { key: 'upcoming', label: 'Sắp tới' },
-  { key: 'overdue', label: 'Quá hạn' },
-  { key: 'all', label: 'Tất cả' },
-  { key: 'done', label: 'Đã xong' },
-] as const;
-
-type ViewKey = (typeof VIEWS)[number]['key'];
-
-const EMPTY: Record<ViewKey, { title: string; hint?: string }> = {
-  today: { title: 'Hôm nay chưa có việc nào.', hint: 'Lịch trống, tận hưởng nhé.' },
-  upcoming: { title: 'Chưa có việc nào có hạn trong 7 ngày tới.' },
-  overdue: { title: 'Không có việc nào quá hạn.', hint: 'Mọi thứ đang đúng hạn.' },
-  all: { title: 'Chưa có việc nào.', hint: 'Thêm việc đầu tiên ở ô phía trên.' },
-  done: { title: 'Chưa có việc nào hoàn thành.' },
-};
-
-function isViewKey(v: string | null): v is ViewKey {
-  return VIEWS.some((x) => x.key === v);
-}
+type Filter = 'today' | 'upcoming' | 'all' | 'done';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'today', label: 'Hôm nay' },
+  { value: 'upcoming', label: 'Sắp tới' },
+  { value: 'all', label: 'Tất cả' },
+  { value: 'done', label: 'Đã xong' },
+];
 
 export function TasksPage() {
-  const { tasks, projects, today } = useData();
-  const [params, setParams] = useSearchParams();
+  const { tasks, allAreas, today, setTaskDone } = useData();
+  const [filter, setFilter] = useState<Filter>('today');
+  const [editing, setEditing] = useState<Task | null>(null);
+  const areaById = useMemo(() => areaMap(allAreas), [allAreas]);
+  const buckets = useMemo(() => bucketTasks(tasks, today), [tasks, today]);
 
-  const rawView = params.get('view');
-  const view: ViewKey = isViewKey(rawView) ? rawView : 'today';
-  const rawArea = params.get('area');
-  const area = rawArea && (AREA_IDS as string[]).includes(rawArea) ? (rawArea as AreaId) : null;
-  const projectId = params.get('project');
-  const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
-
-  const filtered = useMemo(
-    () =>
-      tasks.filter(
-        (t) => (area === null || t.area_id === area) && (!project || t.project_id === project.id),
-      ),
-    [tasks, area, project],
-  );
-  const buckets = useMemo(() => bucketTasks(filtered, today), [filtered, today]);
-
-  const lists: Record<ViewKey, typeof buckets.today> = {
-    today: buckets.today,
-    upcoming: buckets.upcoming,
-    overdue: buckets.overdue,
-    all: buckets.all,
-    done: buckets.completed,
-  };
-
-  function linkFor(key: ViewKey): string {
-    const next = new URLSearchParams(params);
-    next.set('view', key);
-    return `/tasks?${next.toString()}`;
-  }
-
-  function setParam(name: string, value: string | null) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
-    setParams(next, { replace: true });
-  }
-
-  const canAdd = view !== 'overdue' && view !== 'done';
+  const groups: { title: string; items: Task[] }[] =
+    filter === 'today'
+      ? [
+          { title: 'Đã qua hạn', items: buckets.overdue },
+          { title: 'Hôm nay', items: buckets.today },
+        ]
+      : filter === 'upcoming'
+        ? [{ title: 'Trong 7 ngày tới', items: buckets.upcoming }]
+        : filter === 'done'
+          ? [{ title: 'Đã xong', items: buckets.completed }]
+          : [{ title: 'Tất cả', items: buckets.all }];
+  const visible = groups.filter((g) => g.items.length > 0);
 
   return (
-    <>
-      <div className="page-head">
-        <h1>Công việc</h1>
+    <div className="page page-narrow">
+      <header className="page-head">
+        <h1>Việc</h1>
+      </header>
+      <div className="stack">
+        <QuickAdd defaultDue={filter === 'today' ? today : null} />
+        <div>
+          <div className="filters">
+            <Segmented label="Lọc việc" options={FILTERS} value={filter} onChange={(v) => v && setFilter(v)} />
+          </div>
+          {visible.length === 0 ? (
+            <EmptyState title={filter === 'done' ? 'Chưa có việc nào xong' : 'Không có việc nào ở đây'}>
+              {filter === 'today'
+                ? 'Không có việc nào đến hạn hôm nay. Thêm việc ở ô phía trên nếu cần.'
+                : filter === 'upcoming'
+                  ? 'Bảy ngày tới chưa có việc nào có hạn.'
+                  : 'Việc bạn thêm sẽ hiện ở đây.'}
+            </EmptyState>
+          ) : (
+            <div className="stack">
+              {visible.map((g) => (
+                <section key={g.title} className="section" aria-label={g.title}>
+                  <div className="section-head">
+                    <h2>{g.title}</h2>
+                    <span className="muted num">{g.items.length} việc</span>
+                  </div>
+                  <ul className="rows">
+                    {g.items.map((t) => (
+                      <TaskRow
+                        key={t.id}
+                        task={t}
+                        area={areaById.get(t.area_id)}
+                        today={today}
+                        onToggle={(done) => void setTaskDone(t.id, done)}
+                        onEdit={() => setEditing(t)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-
-      <nav className="tabs" aria-label="Chế độ xem">
-        {VIEWS.map((v) => (
-          <Link
-            key={v.key}
-            to={linkFor(v.key)}
-            aria-current={v.key === view ? 'page' : undefined}
-          >
-            {v.label}
-            <span className="count">{lists[v.key].length}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <div className="toolbar">
-        <label className="opt">
-          <span>Lĩnh vực</span>
-          <select
-            className="select"
-            value={area ?? ''}
-            onChange={(e) => setParam('area', e.target.value || null)}
-          >
-            <option value="">Tất cả</option>
-            {AREAS.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {project && (
-          <span className="filter-chip">
-            Project: {project.name}
-            <button type="button" aria-label="Bỏ lọc project" onClick={() => setParam('project', null)}>
-              <IconClose />
-            </button>
-          </span>
-        )}
-      </div>
-
-      {canAdd && <QuickAdd key={view} defaultDue={view === 'today' ? today : null} />}
-
-      <TaskList
-        tasks={lists[view]}
-        empty={<EmptyState title={EMPTY[view].title} hint={EMPTY[view].hint} />}
-      />
-    </>
+      <TaskDialog open={editing !== null} task={editing} onClose={() => setEditing(null)} />
+    </div>
   );
 }

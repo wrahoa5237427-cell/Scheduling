@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
-export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <p className="empty-title">{title}</p>
-      {hint && <p>{hint}</p>}
+      <h3>{title}</h3>
+      {children && <p>{children}</p>}
       {action}
     </div>
   );

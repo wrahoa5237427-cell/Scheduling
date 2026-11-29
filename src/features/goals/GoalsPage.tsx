@@ -1,162 +1,158 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { IconAlert, IconCheck } from '../../components/icons';
+import { useMemo, useState } from 'react';
+import { EmptyState } from '../../components/EmptyState';
+import { IconEdit, IconPlus } from '../../components/icons';
+import { Meter, Notice } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { useData } from '../../data/DataProvider';
-import { AREAS } from '../../lib/areas';
-import { formatWeekRange, parseISODate } from '../../lib/dates';
-import { formatDuration, formatMinutes, hoursToMinutes, minutesToHours } from '../../lib/format';
-import { effectiveTargets, sumByArea, type AreaTotals } from '../../lib/stats';
-import type { AreaId } from '../../types';
-
-type Draft = Record<AreaId, string>;
-
-function toDraft(targets: AreaTotals): Draft {
-  const draft = {} as Draft;
-  for (const a of AREAS) {
-    draft[a.id] = targets[a.id] > 0 ? String(minutesToHours(targets[a.id])) : '';
-  }
-  return draft;
-}
+import { feasibilityCopy } from '../../engine/copy';
+import { addDays, formatWeekRange, parseISODate } from '../../lib/dates';
+import { formatMinutes, hoursToMinutes, minutesToHours } from '../../lib/format';
+import { effectiveTargets, sumByArea } from '../../lib/stats';
+import type { Area } from '../../types';
+import { usePlanPreview } from '../week/usePlanPreview';
+import { AreaDialog } from './AreaDialog';
 
 export function GoalsPage() {
-  const { goals, entries, weekStart, saveGoals } = useData();
+  const { areas, allAreas, goals, weekStart, entries, saveGoals } = useData();
   const toast = useToast();
-
-  const targets = useMemo(() => effectiveTargets(goals, weekStart), [goals, weekStart]);
-  const actual = useMemo(() => sumByArea(entries, parseISODate(weekStart)), [entries, weekStart]);
-
-  const [draft, setDraft] = useState<Draft>(() => toDraft(targets));
-  const [errors, setErrors] = useState<Partial<Record<AreaId, string>>>({});
+  const saved = useMemo(() => effectiveTargets(goals, weekStart), [goals, weekStart]);
+  const weekSec = useMemo(
+    () => sumByArea(entries, parseISODate(weekStart), parseISODate(addDays(weekStart, 7))),
+    [entries, weekStart],
+  );
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<Area | null>(null);
+  const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-
-    const nextErrors: Partial<Record<AreaId, string>> = {};
-    const changed: { area_id: AreaId; target_minutes: number }[] = [];
-
-    for (const a of AREAS) {
-      const raw = draft[a.id].trim().replace(',', '.');
-      const hours = raw === '' ? 0 : Number(raw);
-      if (Number.isNaN(hours) || hours < 0 || hours > 168) {
-        nextErrors[a.id] = 'Nhập số giờ từ 0 đến 168.';
-        continue;
-      }
-      const minutes = hoursToMinutes(hours);
-      if (minutes !== targets[a.id]) changed.push({ area_id: a.id, target_minutes: minutes });
+  const hoursText = (a: Area): string => draft[a.id] ?? (saved[a.id] ? String(minutesToHours(saved[a.id])) : '');
+  const draftTargets = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const a of areas) {
+      const raw = draft[a.id];
+      const n = raw === undefined ? NaN : Number(raw.replace(',', '.'));
+      out[a.id] = raw === undefined ? (saved[a.id] ?? 0) : Number.isFinite(n) && n >= 0 && n <= 168 ? hoursToMinutes(n) : (saved[a.id] ?? 0);
     }
+    return out;
+  }, [areas, draft, saved]);
+  const preview = usePlanPreview(weekStart, draftTargets);
+  const copy = feasibilityCopy(preview.feasibility);
+  const dirty = Object.keys(draft).length > 0;
+  const archived = allAreas.filter((a) => a.archived);
 
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    if (changed.length === 0) {
-      toast.info('Chưa có thay đổi nào để lưu.');
-      return;
-    }
-
+  async function onSave() {
     setBusy(true);
-    const ok = await saveGoals(changed);
+    const ok = await saveGoals(areas.map((a) => ({ area_id: a.id, target_minutes: draftTargets[a.id] ?? 0 })));
     setBusy(false);
-    if (ok) toast.info('Đã lưu mục tiêu tuần.');
+    if (ok) {
+      setDraft({});
+      toast.info('Đã lưu mục tiêu. Mục tiêu được giữ cho các tuần sau cho đến khi bạn đổi.');
+    }
   }
 
   return (
-    <>
-      <div className="page-head">
+    <div className="page page-narrow">
+      <header className="page-head">
         <div>
-          <h1>Mục tiêu tuần</h1>
-          <p className="page-sub">
-            Tuần {formatWeekRange(weekStart)}. Mục tiêu được giữ cho các tuần sau cho đến khi bạn đổi.
-          </p>
+          <h1>Mục tiêu</h1>
+          <p className="page-sub">Tuần {formatWeekRange(weekStart)}. Mục tiêu được giữ cho các tuần sau cho đến khi bạn đổi.</p>
         </div>
-      </div>
-
-      <form onSubmit={onSubmit} style={{ maxWidth: 720 }}>
-        <ul className="goal-list">
-          {AREAS.map((a) => {
-            const isCoding = a.id === 'coding';
-            const seconds = actual[a.id];
-            const targetMin = targets[a.id];
-            const targetSec = targetMin * 60;
-            const hasTarget = targetMin > 0;
-            const over = hasTarget && seconds > targetSec;
-            const reached = hasTarget && !isCoding && seconds >= targetSec;
-            const inputId = `goal-${a.id}`;
-            const errId = `${inputId}-err`;
-            const error = errors[a.id];
-
-            return (
-              <li key={a.id}>
-                <div className="goal-row">
-                  <div>
-                    <p className="goal-name">{a.name}</p>
-                    <p className="goal-sub">
-                      {isCoding
-                        ? 'Giới hạn: chỉ nhắc nhẹ khi vượt, không khóa gì cả.'
-                        : 'Mục tiêu số giờ tối thiểu mỗi tuần.'}
-                    </p>
-                    <p className="goal-actual">
-                      Đã dùng <strong>{formatDuration(seconds)}</strong>
-                      {hasTarget && <> / {formatMinutes(targetMin)}</>}
-                      {over && isCoding && (
-                        <span className="is-warn">
-                          {' '}
-                          <IconAlert width={14} height={14} style={{ verticalAlign: '-2px' }} /> Vượt{' '}
-                          {formatDuration(seconds - targetSec)}
-                        </span>
-                      )}
-                      {reached && (
-                        <span style={{ color: 'var(--accent-ink)', fontWeight: 600 }}>
-                          {' '}
-                          <IconCheck width={14} height={14} style={{ verticalAlign: '-2px' }} /> Đạt
-                        </span>
-                      )}
-                    </p>
-                    {hasTarget && (
-                      <div className={isCoding && over ? 'bar is-over' : 'bar'} aria-hidden="true">
-                        <div
-                          className="bar-fill"
-                          style={{ width: `${Math.min(100, (seconds / targetSec) * 100)}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor={inputId}>{isCoding ? 'Giới hạn (giờ/tuần)' : 'Mục tiêu (giờ/tuần)'}</label>
-                    <input
-                      id={inputId}
-                      className="input"
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={168}
-                      step={0.25}
-                      value={draft[a.id]}
-                      placeholder="Chưa đặt"
-                      aria-invalid={error !== undefined}
-                      aria-describedby={error ? errId : undefined}
-                      onChange={(e) => setDraft((prev) => ({ ...prev, [a.id]: e.target.value }))}
-                    />
-                    {error && (
-                      <p id={errId} className="field-error" role="alert">
-                        <IconAlert width={16} height={16} />
-                        {error}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Đang lưu…' : 'Lưu mục tiêu'}
+        <div className="head-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => { setEditing(null); setDialog(true); }}>
+            <IconPlus size={18} />
+            Thêm lĩnh vực
           </button>
         </div>
-      </form>
-    </>
+      </header>
+
+      {areas.length === 0 ? (
+        <EmptyState title="Chưa có lĩnh vực nào" action={<button type="button" className="btn btn-primary" onClick={() => { setEditing(null); setDialog(true); }}>Thêm lĩnh vực đầu tiên</button>}>
+          Lĩnh vực là các việc bạn muốn dành thời gian học, ví dụ Toán hoặc Tiếng Anh. Mỗi lĩnh vực có số giờ mục tiêu mỗi tuần.
+        </EmptyState>
+      ) : (
+        <div className="stack">
+          <section className="section" aria-label="Mục tiêu từng lĩnh vực">
+            <div>
+              {areas.map((a) => {
+                const doneMin = Math.round((weekSec[a.id] ?? 0) / 60);
+                const target = draftTargets[a.id] ?? 0;
+                const isLimit = a.kind === 'limit';
+                return (
+                  <div key={a.id} className="goal-row">
+                    <div className="stack-sm">
+                      <Meter
+                        label={a.name}
+                        area={a}
+                        value={doneMin}
+                        max={Math.max(target, 1)}
+                        valueText={`${formatMinutes(doneMin)} / ${target > 0 ? formatMinutes(target) : 'chưa đặt'}`}
+                        foot={isLimit ? 'Giới hạn: chỉ nhắc nhẹ khi vượt, không khóa gì cả.' : 'Số giờ tối thiểu mỗi tuần.'}
+                      />
+                      <div>
+                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => { setEditing(a); setDialog(true); }}>
+                          <IconEdit size={16} />
+                          Sửa lĩnh vực
+                        </button>
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label className="label" htmlFor={`goal-${a.id}`}>{isLimit ? 'Giới hạn (giờ/tuần)' : 'Mục tiêu (giờ/tuần)'}</label>
+                      <div className="input-unit">
+                        <input
+                          id={`goal-${a.id}`}
+                          className="input"
+                          inputMode="decimal"
+                          value={hoursText(a)}
+                          onChange={(e) => setDraft((d) => ({ ...d, [a.id]: e.target.value }))}
+                        />
+                        <span>giờ</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="cluster">
+              <button type="button" className="btn btn-primary" onClick={() => void onSave()} disabled={busy || !dirty}>
+                {busy ? 'Đang lưu…' : 'Lưu mục tiêu'}
+              </button>
+              {dirty && <button type="button" className="btn btn-quiet" onClick={() => setDraft({})}>Bỏ thay đổi</button>}
+            </div>
+          </section>
+
+          <section className="section" aria-label="Kiểm tra khả thi">
+            <h2>Tuần này có đủ chỗ không?</h2>
+            <Notice
+              tone={preview.feasibility.status === 'ok' || preview.feasibility.status === 'done' ? 'ok' : preview.feasibility.status === 'empty' ? 'plain' : 'warn'}
+              title={copy.title}
+            >
+              {copy.body}
+            </Notice>
+            <p className="hint">Kết quả cập nhật ngay khi bạn gõ số giờ, dựa trên lịch cố định, giờ nghỉ và phần dự phòng trong Cài đặt.</p>
+          </section>
+        </div>
+      )}
+
+      {archived.length > 0 && (
+        <section className="section" style={{ marginTop: 32 }} aria-label="Lĩnh vực đã lưu trữ">
+          <button type="button" className="link-btn" style={{ justifySelf: 'start' }} onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}>
+            {showArchived ? 'Ẩn' : 'Hiện'} {archived.length} lĩnh vực đã lưu trữ
+          </button>
+          {showArchived && (
+            <ul className="rows">
+              {archived.map((a) => (
+                <li key={a.id} className="row">
+                  <span className="row-main">{a.name}</span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEditing(a); setDialog(true); }}>Khôi phục</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <AreaDialog key={editing?.id ?? 'new'} open={dialog} area={editing} onClose={() => { setDialog(false); setEditing(null); }} />
+    </div>
   );
 }

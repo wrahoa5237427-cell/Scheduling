@@ -1,141 +1,91 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState } from 'react';
 import { EmptyState } from '../../components/EmptyState';
 import { IconPlus } from '../../components/icons';
+import { useToast } from '../../components/Toast';
+import { AreaTag } from '../../components/ui';
 import { useData } from '../../data/DataProvider';
-import { AREAS, areaName } from '../../lib/areas';
-import { readLastArea, rememberArea } from '../../lib/lastArea';
-import type { AreaId, Project, ProjectStatus } from '../../types';
+import { areaMap } from '../../lib/areas';
+import type { ProjectStatus } from '../../types';
 import { ProjectDialog } from './ProjectDialog';
 
-const GROUPS: { status: ProjectStatus; title: string }[] = [
-  { status: 'ACTIVE', title: 'Đang làm' },
-  { status: 'COMPLETED', title: 'Đã hoàn thành' },
-  { status: 'ARCHIVED', title: 'Lưu trữ' },
-];
+const STATUS_LABEL: Record<ProjectStatus, string> = { ACTIVE: 'Đang làm', COMPLETED: 'Đã xong', ARCHIVED: 'Lưu trữ' };
 
 export function ProjectsPage() {
-  const { projects, tasks, createProject } = useData();
-  const [name, setName] = useState('');
-  const [areaId, setAreaId] = useState<AreaId>(readLastArea);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Project | null>(null);
+  const { projects, tasks, allAreas, editProject, removeProject } = useData();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const areaById = useMemo(() => areaMap(allAreas), [allAreas]);
+  const visible = projects.filter((p) => showAll || p.status === 'ACTIVE');
 
-  const counts = useMemo(() => {
-    const map = new Map<string, { total: number; done: number }>();
-    for (const t of tasks) {
-      if (!t.project_id) continue;
-      const c = map.get(t.project_id) ?? { total: 0, done: 0 };
-      c.total += 1;
-      if (t.status === 'DONE') c.done += 1;
-      map.set(t.project_id, c);
-    }
-    return map;
-  }, [tasks]);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed || busy) return;
-    setBusy(true);
-    const row = await createProject({ name: trimmed, area_id: areaId, description: null });
-    setBusy(false);
-    if (row) {
-      setName('');
-      rememberArea(areaId);
-    }
+  async function onDelete(id: string, name: string) {
+    if (!window.confirm(`Xóa dự án "${name}"? Các việc trong dự án vẫn được giữ lại.`)) return;
+    if (await removeProject(id)) toast.info('Đã xóa dự án.');
   }
 
   return (
-    <>
-      <div className="page-head">
+    <div className="page page-narrow">
+      <header className="page-head">
         <div>
           <h1>Dự án</h1>
-          <p className="page-sub">Nhóm các việc cùng một mục tiêu lớn, ví dụ ôn thi IELTS hay StudyPlace.</p>
+          <p className="page-sub">Gom các việc cùng một mục đích lại với nhau.</p>
         </div>
-      </div>
-
-      <form className="inline-form" onSubmit={onSubmit}>
-        <div className="field grow">
-          <label htmlFor="new-project-name">Tên project mới</label>
-          <input
-            id="new-project-name"
-            className="input"
-            value={name}
-            maxLength={100}
-            required
-            placeholder="Ví dụ: Ôn đề thi thử IELTS"
-            autoComplete="off"
-            onChange={(e) => setName(e.target.value)}
-          />
+        <div className="head-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+            <IconPlus size={18} />
+            Thêm dự án
+          </button>
         </div>
-        <div className="field">
-          <label htmlFor="new-project-area">Lĩnh vực</label>
-          <select
-            id="new-project-area"
-            className="select"
-            value={areaId}
-            onChange={(e) => setAreaId(e.target.value as AreaId)}
-          >
-            {AREAS.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          <IconPlus width={18} height={18} />
-          Tạo project
-        </button>
-      </form>
-
-      {projects.length === 0 ? (
-        <EmptyState
-          title="Chưa có project nào."
-          hint="Tạo project đầu tiên ở biểu mẫu phía trên, rồi gắn việc vào đó khi thêm hoặc sửa việc."
-        />
+      </header>
+      <label className="row" style={{ paddingTop: 0 }}>
+        <input type="checkbox" className="check" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+        Hiện cả dự án đã xong và lưu trữ
+      </label>
+      {visible.length === 0 ? (
+        <EmptyState title="Chưa có dự án nào">Tạo dự án khi bạn có một mục tiêu cần nhiều việc nhỏ để hoàn thành.</EmptyState>
       ) : (
-        <div className="stack" style={{ marginTop: 'var(--s6)' }}>
-          {GROUPS.map((group) => {
-            const list = projects.filter((p) => p.status === group.status);
-            if (list.length === 0) return null;
+        <ul className="project-grid">
+          {visible.map((p) => {
+            const mine = tasks.filter((t) => t.project_id === p.id);
+            const done = mine.filter((t) => t.status === 'DONE').length;
             return (
-              <section key={group.status} aria-label={group.title}>
-                <div className="section-head">
-                  <h2>{group.title}</h2>
-                  <span className="section-note">{list.length}</span>
+              <li key={p.id} className="project-row">
+                <div className="row-main">
+                  <div className="row-title">{p.name}</div>
+                  <div className="row-meta">
+                    <AreaTag area={areaById.get(p.area_id)} />
+                    <span>{STATUS_LABEL[p.status]}</span>
+                    <span className="num">
+                      {done}/{mine.length} việc xong
+                    </span>
+                  </div>
+                  {p.description && <p className="muted">{p.description}</p>}
                 </div>
-                <ul className="project-list">
-                  {list.map((p) => {
-                    const c = counts.get(p.id) ?? { total: 0, done: 0 };
-                    return (
-                      <li key={p.id}>
-                        <div>
-                          <Link className="project-name" to={`/tasks?view=all&project=${p.id}`}>
-                            {p.name}
-                          </Link>
-                          <ul className="meta">
-                            <li>{areaName(p.area_id)}</li>
-                            <li>
-                              {c.total === 0 ? 'Chưa có việc' : `${c.done}/${c.total} việc đã xong`}
-                            </li>
-                          </ul>
-                        </div>
-                        <button type="button" className="btn btn-quiet" onClick={() => setEditing(p)}>
-                          Sửa
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
+                <div className="cluster">
+                  {p.status === 'ACTIVE' ? (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void editProject(p.id, { status: 'COMPLETED' })}>
+                      Đánh dấu xong
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void editProject(p.id, { status: 'ACTIVE' })}>
+                      Mở lại
+                    </button>
+                  )}
+                  {p.status !== 'ARCHIVED' && (
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => void editProject(p.id, { status: 'ARCHIVED' })}>
+                      Lưu trữ
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => void onDelete(p.id, p.name)}>
+                    Xóa
+                  </button>
+                </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-
-      <ProjectDialog project={editing} onClose={() => setEditing(null)} />
-    </>
+      <ProjectDialog open={open} onClose={() => setOpen(false)} />
+    </div>
   );
 }

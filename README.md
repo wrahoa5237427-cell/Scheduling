@@ -40,10 +40,12 @@ Cần Node 20 trở lên để chạy app. `npm test` chạy TypeScript trực t
 
 ## Thiết lập Supabase
 
-1. Chạy `supabase/migrations/20261008000000_init.sql` (SQL Editor hoặc `supabase db push`).
+1. Tạo một project Supabase **mới**, mở SQL Editor, dán toàn bộ `supabase/migrations/20261201000000_schema.sql` và bấm Run (hoặc `supabase db push`). Chỉ một file, chạy một lần. File tự kiểm tra ở cuối và hủy cả giao dịch nếu có gì sai.
+   Đang dùng một project cũ từ bản trước (có bảng `areas` dùng chung và cột `*_legacy`)? File trên sẽ báo lỗi và không đổi gì. Hoặc tạo project mới, hoặc chạy `supabase/reset_dev.sql` trước (**xóa sạch dữ liệu ứng dụng**, không hoàn tác được) rồi mới chạy schema.
 2. Lấy **Project URL** và **publishable key** ở Project Settings > API.
 3. Authentication > Providers > Email: nếu không muốn xác nhận email thì tắt "Confirm email".
-4. Sau khi tạo tài khoản của bạn, nên tắt "Allow new users to sign up" (Authentication > Sign In / Providers). Nếu để mở, ai biết URL cũng tạo được tài khoản riêng (không đọc được dữ liệu của bạn, nhưng dùng tài nguyên của bạn).
+4. Ứng dụng dành cho nhiều người dùng: ai đăng ký cũng có dữ liệu riêng (RLS chặn đọc dữ liệu của người khác). Authentication > URL Configuration: đặt Site URL và Redirect URLs đúng địa chỉ web. Email xác nhận mặc định của Supabase bị giới hạn số thư mỗi giờ; khi có nhiều người dùng, cấu hình SMTP riêng (Authentication > SMTP) và dịch mẫu email sang tiếng Việt.
+5. Người dùng tự xóa tài khoản và toàn bộ dữ liệu ở Cài đặt (gọi hàm `delete_my_account` trong schema).
 
 ## Biến môi trường
 

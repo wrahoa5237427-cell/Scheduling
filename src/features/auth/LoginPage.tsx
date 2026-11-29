@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { IconAlert } from '../../components/icons';
+import { BrandMark, IconAlert } from '../../components/icons';
+import { Notice } from '../../components/ui';
 import { useAuth } from './AuthProvider';
 
 export function LoginPage() {
@@ -34,28 +35,22 @@ export function LoginPage() {
   }
 
   const isSignup = mode === 'signup';
-
   return (
     <main className="center-screen">
       <div className="auth-box">
+        <div className="brand" style={{ padding: 0 }}>
+          <BrandMark />
+          Lịch học
+        </div>
         <h1>{isSignup ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
-        <p className="page-sub">Lịch học: việc cần làm hôm nay và thời gian của bạn đang đi đâu.</p>
-
-        <form onSubmit={onSubmit} noValidate={false}>
+        <p className="page-sub">Xếp thời gian tự học vào khoảng trống thật trong tuần của bạn.</p>
+        <form className="form" onSubmit={onSubmit}>
           <div className="field">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              className="input"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            <label className="label" htmlFor="email">Email</label>
+            <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="field">
-            <label htmlFor="password">Mật khẩu{isSignup ? ' (ít nhất 8 ký tự)' : ''}</label>
+            <label className="label" htmlFor="password">Mật khẩu{isSignup ? ' (ít nhất 8 ký tự)' : ''}</label>
             <input
               id="password"
               className="input"
@@ -67,25 +62,18 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-
           {error && (
             <p className="field-error" role="alert">
-              <IconAlert width={18} height={18} />
+              <IconAlert size={18} />
               {error}
             </p>
           )}
-          {info && (
-            <p className="notice notice-calm" role="status">
-              {info}
-            </p>
-          )}
-
-          <button className="btn btn-primary" type="submit" disabled={busy}>
+          {info && <Notice tone="ok">{info}</Notice>}
+          <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
             {busy ? 'Đang xử lý…' : isSignup ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
         </form>
-
-        <p className="auth-switch">
+        <p>
           {isSignup ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
           <button
             type="button"
