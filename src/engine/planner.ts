@@ -1,9 +1,11 @@
 import type { AreaId, DayPart, FixedBlock, PlanBlock, Prefs } from '../types.ts';
 import { addDays } from '../lib/dates.ts';
+import { buildDays } from './capacity.ts';
+import type { DayWork, PlannedBlock, Slot } from './capacity.ts';
 import { ceilTo, clamp, floorTo, partOf } from './time.ts';
 import { safePrefs } from './guard.ts';
-import { freeWindows, packWindow } from './windows.ts';
-import type { Win } from './windows.ts';
+
+export type { PlannedBlock } from './capacity.ts';
 
 /**
  * Xếp mục tiêu tuần vào khoảng trống thật của từng ngày.
@@ -35,12 +37,6 @@ export interface PlanInput {
   yieldFactor?: number; // 0.5 - 1: tỷ lệ thời gian dự định thực sự học được
 }
 
-export interface PlannedBlock {
-  day: string;
-  start_min: number;
-  end_min: number;
-  area_id: AreaId;
-}
 export interface DayCapacity {
   day: string;
   slotMin: number; // tổng phút học được sau khi trừ giờ nghỉ
@@ -50,24 +46,13 @@ export interface PlanResult {
   blocks: PlannedBlock[];
   planned: Record<AreaId, number>;
   shortfall: Record<AreaId, number>; // phút mục tiêu chưa xếp được
-  needMin: number;
+  needMin: number; // phút khe cần để học hết phần còn lại (đã tính yieldFactor)
+  goalLeftMin: number; // phút mục tiêu còn lại chưa học (số thật, không nhân yieldFactor)
   capacityMin: number;
   slackMin: number;
   days: DayCapacity[];
 }
 
-interface Slot extends Win {
-  taken: boolean;
-  area?: AreaId;
-}
-interface DayWork {
-  day: string;
-  slots: Slot[];
-  slotMin: number;
-  budget: number;
-  used: number;
-  placed: PlannedBlock[];
-}
 interface Demand {
   area: PlanArea;
   len: number;
@@ -150,46 +135,20 @@ function tryPlace(days: DayWork[], dem: Demand, prefs: Prefs, order?: number[]):
 export function planWeek(input: PlanInput): PlanResult {
   const prefs = safePrefs(input.prefs);
   const yieldF = clamp(input.yieldFactor ?? 1, 0.5, 1);
-  const keepRatio = 1 - clamp(prefs.buffer_pct, 0, 60) / 100;
-
-  const keepByDay = new Map<string, PlanBlock[]>();
   const covered: Record<AreaId, number> = {};
   for (const b of input.keep) {
-    if (b.status === 'skipped') continue;
-    const list = keepByDay.get(b.day);
-    if (list) list.push(b);
-    else keepByDay.set(b.day, [b]);
-    if (b.status === 'planned' && b.day >= input.fromDay) {
-      covered[b.area_id] = (covered[b.area_id] ?? 0) + (b.end_min - b.start_min);
-    }
+    if (b.status === 'planned' && b.day >= input.fromDay) covered[b.area_id] = (covered[b.area_id] ?? 0) + (b.end_min - b.start_min);
   }
 
-  const days: DayWork[] = [];
-  for (let i = 0; i < 7; i++) {
-    const day = addDays(input.weekStart, i);
-    if (day < input.fromDay || input.restDays.has(day)) continue;
-    const kept = keepByDay.get(day) ?? [];
-    const pseudo: FixedBlock[] = kept.map((k) => ({
-      id: k.id,
-      title: '',
-      kind: 'other',
-      weekday: null,
-      on_date: day,
-      start_min: k.start_min,
-      end_min: k.end_min,
-    }));
-    const wins = freeWindows(
-      [...input.fixed, ...pseudo],
-      day,
-      prefs,
-      day === input.fromDay ? input.nowMin : undefined,
-    );
-    const slots: Slot[] = wins.flatMap((w) => packWindow(w, prefs)).map((s) => ({ ...s, taken: false }));
-    const slotMin = slots.reduce((s, w) => s + (w.end - w.start), 0);
-    const keptMin = kept.reduce((s, k) => s + (k.end_min - k.start_min), 0);
-    const budget = Math.min(floorTo(slotMin * keepRatio), Math.max(0, prefs.day_cap_min - keptMin));
-    days.push({ day, slots, slotMin, budget, used: 0, placed: [] });
-  }
+  const days: DayWork[] = buildDays({
+    fromDay: input.fromDay > input.weekStart ? input.fromDay : input.weekStart,
+    endDay: addDays(input.weekStart, 6),
+    nowMin: input.nowMin,
+    fixed: input.fixed,
+    keep: input.keep,
+    restDays: input.restDays,
+    prefs,
+  });
 
   const targets = input.areas.filter((a) => a.kind === 'target' && (input.targets[a.id] ?? 0) > 0);
   const remaining: Record<AreaId, number> = {};
@@ -260,7 +219,9 @@ export function planWeek(input: PlanInput): PlanResult {
   for (const b of blocks) planned[b.area_id] = (planned[b.area_id] ?? 0) + (b.end_min - b.start_min);
   const shortfall: Record<AreaId, number> = {};
   let needMin = 0;
+  let goalLeftMin = 0;
   for (const a of targets) {
+    goalLeftMin += Math.max(0, (input.targets[a.id] ?? 0) - (input.done[a.id] ?? 0));
     needMin += remaining[a.id];
     shortfall[a.id] = Math.max(0, Math.round((remaining[a.id] - (planned[a.id] ?? 0)) * yieldF));
   }
@@ -270,6 +231,7 @@ export function planWeek(input: PlanInput): PlanResult {
     planned,
     shortfall,
     needMin,
+    goalLeftMin,
     capacityMin: total,
     slackMin: Math.max(0, total - plannedTotal),
     days: days.map((d) => ({ day: d.day, slotMin: d.slotMin, budgetMin: d.budget })),

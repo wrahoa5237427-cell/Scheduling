@@ -37,6 +37,8 @@ export function SettingsPage() {
   const [wake, setWake] = useState(fmtMin(prefs.wake_min));
   const [sleep, setSleep] = useState(fmtMin(prefs.sleep_min));
   const [bed, setBed] = useState(fmtMin(prefs.bed_min));
+  const [lunch, setLunch] = useState(fmtMin(prefs.lunch_start_min));
+  const [dinner, setDinner] = useState(fmtMin(prefs.dinner_start_min));
   const [altsText, setAltsText] = useState(prefs.alternatives.join('\n'));
   const [busy, setBusy] = useState(false);
   const areaName = useMemo(() => new Map(allAreas.map((a) => [a.id, a.name])), [allAreas]);
@@ -50,10 +52,12 @@ export function SettingsPage() {
     const w = parseHHMM(wake);
     const s = parseHHMM(sleep);
     const b = parseHHMM(bed);
+    const l = parseHHMM(lunch);
+    const dn = parseHHMM(dinner);
     const alternatives = altsText.split('\n').map((x) => x.trim()).filter((x) => x !== '').slice(0, 5);
     // Chuỗi và danh sách đã làm do các trang khác cập nhật; không ghi đè bằng bản nháp cũ của trang này.
     const { streak_since: _s, streak_best_sec: _b, streak_total_sec: _t, env_done: _e, ...fields } = draft;
-    const ok = await savePrefs({ ...fields, wake_min: w ?? draft.wake_min, sleep_min: s ?? draft.sleep_min, bed_min: b ?? draft.bed_min, alternatives });
+    const ok = await savePrefs({ ...fields, wake_min: w ?? draft.wake_min, sleep_min: s ?? draft.sleep_min, bed_min: b ?? draft.bed_min, lunch_start_min: l ?? draft.lunch_start_min, dinner_start_min: dn ?? draft.dinner_start_min, alternatives });
     setBusy(false);
     if (ok) toast.info('Đã lưu thiết lập.');
   }
@@ -146,6 +150,50 @@ export function SettingsPage() {
             </select>
             <span className="hint">Lĩnh vực ưu tiên cao sẽ được xếp vào buổi này trước. Không chắc thì để Chưa rõ, mỗi người một khác.</span>
           </div>
+        </section>
+
+        <section className="settings-group" aria-label="Giờ sinh hoạt">
+          <h2>Giờ sinh hoạt</h2>
+          <p className="hint">Những giờ này không bao giờ bị xếp học và hiện trong lịch trình trong ngày. Điền 0 nếu bạn không cần chừa.</p>
+          <div className="form-row">
+            <div className="field">
+              <label className="label" htmlFor="s-morning">Dậy và vệ sinh (phút)</label>
+              <input id="s-morning" className="input" inputMode="numeric" value={draft.morning_min} onChange={(e) => set('morning_min', num(e.target.value))} />
+              <span className="hint">Tính từ giờ bắt đầu ngày.</span>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="s-after">Về nhà, nghỉ sau buổi học cuối (phút)</label>
+              <input id="s-after" className="input" inputMode="numeric" value={draft.after_min} onChange={(e) => set('after_min', num(e.target.value))} />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="field">
+              <label className="label" htmlFor="s-lunch">Ăn trưa lúc</label>
+              <input id="s-lunch" type="time" step={300} className="input" value={lunch} onChange={(e) => setLunch(e.target.value)} />
+              <span className="hint">Nếu giữa hai buổi học chỉ cách nhau chút ít, web tự hiểu đó là giờ ăn trưa.</span>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="s-lunch-len">Ăn trưa kéo dài (phút)</label>
+              <input id="s-lunch-len" className="input" inputMode="numeric" value={draft.lunch_len_min} onChange={(e) => set('lunch_len_min', num(e.target.value))} />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="field">
+              <label className="label" htmlFor="s-dinner">Ăn tối lúc</label>
+              <input id="s-dinner" type="time" step={300} className="input" value={dinner} onChange={(e) => setDinner(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="s-dinner-len">Ăn tối kéo dài (phút)</label>
+              <input id="s-dinner-len" className="input" inputMode="numeric" value={draft.dinner_len_min} onChange={(e) => set('dinner_len_min', num(e.target.value))} />
+            </div>
+          </div>
+          <label className="row" style={{ padding: 0 }}>
+            <input type="checkbox" className="check" checked={draft.auto_plan} onChange={(e) => set('auto_plan', e.target.checked)} />
+            <span>
+              Tự xếp lịch mỗi ngày
+              <span className="hint" style={{ display: 'block' }}>Mỗi ngày mở web lần đầu mà chưa còn khối nào chờ, web tự xếp phần còn lại của tuần. Khối bạn tự thêm hoặc đã khóa được giữ nguyên.</span>
+            </span>
+          </label>
         </section>
 
         <section className="settings-group" aria-label="Cách xếp lịch">

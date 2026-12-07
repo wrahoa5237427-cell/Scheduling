@@ -21,6 +21,8 @@ export interface PlannedInput {
   start_min: number;
   end_min: number;
   area_id: string;
+  task_id?: string | null;
+  title?: string | null;
 }
 
 interface DataValue {
@@ -395,10 +397,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (fromDay: string, blocks: PlannedInput[]) => {
       const ws = weekStartISO(parseISODate(fromDay));
       const we = addDays(ws, 6);
+      // Việc có hạn được xếp tới 14 ngày, có thể sang tuần sau: xóa khối tự xếp cũ tới cùng mốc đó.
+      const to = addDays(fromDay, 13) > we ? addDays(fromDay, 13) : we;
       const rows: PlanBlockInput[] = blocks.map((b) => ({
-        ...b,
-        task_id: null,
-        title: null,
+        day: b.day,
+        start_min: b.start_min,
+        end_min: b.end_min,
+        area_id: b.area_id,
+        task_id: b.task_id ?? null,
+        title: b.title ? b.title.slice(0, 120) : null, // bảng plan_blocks chỉ cho tối đa 120 ký tự
         status: 'planned',
         source: 'auto',
         locked: false,
@@ -410,7 +417,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         /* localStorage bị chặn: coi như không có timer */
       }
       const inserted = await guard('Không lưu được kế hoạch tuần', async () => {
-        await api.deleteAutoPlanBlocks(fromDay, we, keepId);
+        await api.deleteAutoPlanBlocks(fromDay, to, keepId);
         return rows.length > 0 ? await api.insertPlanBlocks(rows) : [];
       });
       if (!inserted) {
@@ -419,7 +426,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       setPlan((prev) => [
         ...prev.filter(
-          (b) => b.id === keepId || !(b.source === 'auto' && !b.locked && b.status === 'planned' && b.day >= fromDay && b.day <= we),
+          (b) => b.id === keepId || !(b.source === 'auto' && !b.locked && b.status === 'planned' && b.day >= fromDay && b.day <= to),
         ),
         ...inserted,
       ]);

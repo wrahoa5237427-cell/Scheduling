@@ -19,30 +19,57 @@ export const BANNED_WORDS = [
 ];
 
 export function feasibilityCopy(f: Feasibility): { title: string; body: string } {
+  const withTasks = f.taskMin > 0 ? ` Trong đó ${spanText(f.taskMin)} dành cho các việc có hạn.` : '';
+  const risks = f.taskRisks.length > 0 ? ` Có ${f.taskRisks.length} việc chưa đủ chỗ trước hạn.` : '';
   switch (f.status) {
     case 'empty':
       return {
-        title: 'Chưa có mục tiêu tuần',
-        body: 'Đặt số giờ cho từng lĩnh vực ở mục Mục tiêu để biết tuần này có đủ chỗ hay không.',
+        title: 'Chưa có gì để xếp lịch',
+        body: 'Thêm việc có hạn ở mục Việc, hoặc đặt số giờ cho từng lĩnh vực ở mục Mục tiêu. Web sẽ tự xếp giờ giúp bạn.',
       };
     case 'done':
       return { title: 'Đã đủ mục tiêu tuần này', body: 'Phần còn lại của tuần là thời gian tự do.' };
     case 'ok':
       return {
-        title: 'Đủ chỗ cho mục tiêu tuần này',
-        body: `Cần ${spanText(f.needMin)}, đã xếp ${spanText(f.plannedMin)}. Còn dư ${spanText(f.slackMin)} làm dự phòng.`,
+        title: 'Đủ chỗ cho tuần này',
+        body:
+          f.goalLeftMin > 0
+            ? `Còn ${spanText(f.goalLeftMin)} để đạt mục tiêu tuần, các ngày còn lại xếp được hết (đã trừ giờ ăn, nghỉ và dự phòng).${withTasks} Còn dư ${spanText(f.slackMin)} làm dự phòng.`
+            : f.hasTargets
+              ? `Mục tiêu giờ học tuần này đã đủ.${withTasks} Còn dư ${spanText(f.slackMin)} làm dự phòng.`
+              : `Các việc của bạn đã được xếp vào lịch.${withTasks} Còn dư ${spanText(f.slackMin)} làm dự phòng.`,
       };
     case 'tight':
       return {
         title: 'Gần kín chỗ',
-        body: `Cần ${spanText(f.needMin)}, đã xếp ${spanText(f.plannedMin)} trên ${spanText(f.capacityMin)} có thể dùng. Một buổi bận bất ngờ sẽ làm lệch kế hoạch, nên giữ lại ít nhất một khoảng trống.`,
+        body: `Còn ${spanText(f.goalLeftMin)} để đạt mục tiêu, đã xếp ${spanText(f.plannedMin)} trên ${spanText(f.capacityMin)} có thể dùng.${withTasks} Một buổi bận bất ngờ sẽ làm lệch kế hoạch, nên giữ lại ít nhất một khoảng trống.`,
       };
-    default:
+    default: {
+      if (f.gapMin <= 0) {
+        return {
+          title: 'Có việc chưa đủ chỗ trước hạn',
+          body: `Những việc dưới đây không còn khe trống đủ dài trước hạn.${risks} Bạn có thể dời hạn, giảm ước lượng, hoặc làm một phần trước.`,
+        };
+      }
+      const hint =
+        f.daysLeft === 0
+          ? ' Tuần này không còn ngày nào để xếp. Mục tiêu tuần sau được tính lại từ đầu, bạn không cần cố bù.'
+          : f.daysLeft <= 2
+            ? ' Tuần này chỉ còn ít ngày nên khó đủ. Không sao, mục tiêu tuần sau được tính lại từ đầu, bạn không cần cố bù.'
+            : ' Bạn có thể giảm mục tiêu, mở thêm khung giờ, hoặc dùng nhiều hơn các ngày nghỉ.';
       return {
-        title: 'Chưa đủ chỗ cho mục tiêu tuần này',
-        body: `Cần ${spanText(f.needMin)} nhưng chỉ xếp được ${spanText(f.plannedMin)}. Thiếu ${spanText(f.gapMin)}. Bạn có thể giảm mục tiêu, mở thêm khung giờ, hoặc dùng nhiều hơn các ngày nghỉ.`,
+        title: 'Tuần này chưa đủ chỗ cho mọi mục tiêu',
+        body: `Còn ${spanText(f.goalLeftMin)} để đạt mục tiêu tuần. Các ngày còn lại xếp được khoảng ${spanText(f.achievableMin)} (đã trừ giờ ăn, nghỉ, đi lại và phần dự phòng). Thiếu ${spanText(f.gapMin)}.${hint}${risks}`,
       };
+    }
   }
+}
+
+/** Một dòng giải thích cho việc không đủ chỗ trước hạn. `dueText` là hạn đã định dạng, ví dụ "thứ Sáu 05/12". */
+export function taskRiskCopy(r: { title: string; missingMin: number; overdue: boolean }, dueText: string): string {
+  return r.overdue
+    ? `${r.title}: đã qua hạn, còn thiếu ${spanText(r.missingMin)} chưa có chỗ.`
+    : `${r.title}: thiếu ${spanText(r.missingMin)} trước hạn ${dueText}.`;
 }
 
 export function returnCopy(n: ReturnNotice): { title: string; body: string } {

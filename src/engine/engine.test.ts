@@ -136,13 +136,15 @@ test('splitMinutes: tổng đúng và mỗi khối trong giới hạn', () => {
 });
 
 test('planWeek: mục tiêu khớp với lịch học chiều, không xung đột', () => {
-  const plan = planWeek(input());
+  // Khoảng 34 giờ mỗi tuần: đủ chỗ khi đã trừ giờ ăn, nghỉ và dự phòng. (43 giờ thì không, và engine phải nói thật.)
+  const targets = { school: 360, ielts: 360, math: 1260, review: 60, coding: 420 };
+  const plan = planWeek(input({ targets }));
   checkNoConflicts(plan, school);
   const f = assess(plan, true);
-  assert.notEqual(f.status, 'over', `với mặc định phải đủ chỗ, nhưng ${JSON.stringify(f)}`);
+  assert.notEqual(f.status, 'over', `với mục tiêu vừa sức phải đủ chỗ, nhưng ${JSON.stringify(f)}`);
   assert.equal(plan.planned.coding, undefined, 'lĩnh vực giới hạn không được xếp lịch');
-  for (const id of ['school', 'ielts', 'math', 'review']) {
-    assert.ok((plan.planned[id] ?? 0) >= (input().targets[id] ?? 0) - 10, `${id} thiếu`);
+  for (const id of ['school', 'ielts', 'math', 'review'] as const) {
+    assert.ok((plan.planned[id] ?? 0) >= targets[id] - 10, `${id} thiếu`);
   }
   // Có khối ở buổi sáng ngày đi học (khung 06:30-12:00) và cả cuối tuần
   const mon = plan.blocks.filter((b) => b.day === WEEK);

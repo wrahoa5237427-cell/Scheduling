@@ -16,14 +16,17 @@ export function suggestForBlock(input: {
   energy: Energy | null;
   bias?: number | null;
   limit?: number;
+  /** Việc đã được xếp sẵn cho khối này (nếu có và còn chưa xong): luôn đứng đầu. */
+  taskId?: string | null;
 }): Task[] {
   const limit = input.limit ?? 3;
   const horizon = addDays(input.today, 14);
   const open = input.tasks.filter((t) => t.status === 'TODO' && t.area_id === input.areaId);
   const near = open.filter((t) => t.due_date === null || t.due_date <= horizon);
-  const pool = sortByEnergy(near.length > 0 ? near : open, input.energy);
-  const picks: Task[] = [];
-  let used = 0;
+  const own = input.taskId ? open.find((t) => t.id === input.taskId) : undefined;
+  const pool = sortByEnergy(near.length > 0 ? near : open, input.energy).filter((t) => t.id !== own?.id);
+  const picks: Task[] = own ? [own] : [];
+  let used = own ? scaledEstimate(own.estimated_minutes, input.bias ?? null) : 0;
   for (const t of pool) {
     const m = scaledEstimate(t.estimated_minutes, input.bias ?? null);
     if (picks.length >= limit) break;

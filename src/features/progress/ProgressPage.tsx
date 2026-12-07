@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
+import { EffortHeatmap } from './EffortHeatmap';
 import { ScrollSection } from './ScrollSection';
 import { Notice } from '../../components/ui';
 import { useToast } from '../../components/Toast';
@@ -98,6 +99,8 @@ export function ProgressPage() {
         </div>
       </header>
       <div className="stack">
+        <EffortHeatmap />
+
         {notes.length > 0 && (
           <section className="section" aria-label="Điều đáng chú ý">
             <h2>Điều đáng chú ý</h2>

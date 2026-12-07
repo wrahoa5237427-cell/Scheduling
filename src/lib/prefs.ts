@@ -25,6 +25,13 @@ export const DEFAULT_PREFS: Prefs = {
   streak_since: null,
   streak_best_sec: 0,
   streak_total_sec: 0,
+  morning_min: 40,
+  after_min: 30,
+  lunch_start_min: 690, // 11:30
+  lunch_len_min: 60,
+  dinner_start_min: 1080, // 18:00
+  dinner_len_min: 60,
+  auto_plan: true,
 };
 
 const PARTS: DayPart[] = ['any', 'morning', 'afternoon', 'evening'];
@@ -90,5 +97,12 @@ export function normalizePrefs(raw: unknown): Prefs {
     streak_since: since,
     streak_best_sec: num('streak_best_sec', 0, 1_000_000_000),
     streak_total_sec: num('streak_total_sec', 0, 1_000_000_000),
+    morning_min: num('morning_min', 0, 120),
+    after_min: num('after_min', 0, 120),
+    lunch_start_min: num('lunch_start_min', 600, 900),
+    lunch_len_min: num('lunch_len_min', 0, 120),
+    dinner_start_min: num('dinner_start_min', 960, 1290),
+    dinner_len_min: num('dinner_len_min', 0, 120),
+    auto_plan: bool('auto_plan'),
   };
 }

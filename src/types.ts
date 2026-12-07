@@ -167,6 +167,13 @@ export interface Prefs {
   streak_since: string | null; // ISO: lúc bắt đầu chuỗi hiện tại, null = chưa bắt đầu
   streak_best_sec: number; // kỷ lục (giây), giữ nguyên khi đặt lại
   streak_total_sec: number; // tổng các chuỗi đã kết thúc (giây), giữ nguyên khi đặt lại
+  morning_min: number; // dậy, vệ sinh, ăn sáng: số phút sau giờ bắt đầu ngày, không xếp học
+  after_min: number; // nghỉ sau buổi học hoặc làm cuối ngày (về nhà, ăn nhẹ), không xếp học
+  lunch_start_min: number; // giờ ăn trưa mong muốn (phút từ 00:00)
+  lunch_len_min: number; // 0 = không chừa giờ ăn trưa
+  dinner_start_min: number; // giờ ăn tối mong muốn
+  dinner_len_min: number; // 0 = không chừa giờ ăn tối
+  auto_plan: boolean; // tự xếp lịch mỗi ngày khi mở web
 }
 
 // ---------------------------------------------------------------- Lướt vô thức

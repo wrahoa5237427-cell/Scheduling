@@ -199,6 +199,7 @@ export function buildToday(i: TodayInput): TodayView {
     suggestions = suggestForBlock({
       minutes: nextBlock.end_min - nextBlock.start_min,
       areaId: nextBlock.area_id,
+      taskId: nextBlock.task_id,
       tasks: i.tasks,
       today: i.today,
       energy,

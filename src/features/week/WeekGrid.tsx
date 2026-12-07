@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { IconCheck, IconLock } from '../../components/icons';
 import type { BlockState } from '../../engine/blocks';
 import { layoutColumns, viewRange } from '../../engine/layout';
+import { routineBlocks } from '../../engine/routine';
 import { clamp, fmtMin } from '../../engine/time';
 import { blocksForDate, leadTime } from '../../engine/windows';
 import { colorVars } from '../../lib/areas';
@@ -86,6 +87,21 @@ export function WeekGrid({ days, fixed, plan, states, areaById, prefs, today, no
         });
         return (
           <div key={d} className={restDays.has(d) ? 'wk-col is-rest' : 'wk-col'}>
+            {!restDays.has(d) &&
+              routineBlocks(blocksForDate(fixed, d), prefs).map((r) => {
+                const h = (clamp(r.end, lo, hi) - clamp(r.start, lo, hi)) * px;
+                if (h <= 0) return null;
+                return (
+                  <div
+                    key={`r${r.kind}${r.start}`}
+                    className="wk-block wk-life"
+                    style={{ top: top(r.start), height: Math.max(6, h), left: 3, right: 3 }}
+                    title={`${r.label}, ${fmtMin(r.start)} đến ${fmtMin(r.end)}`}
+                  >
+                    {h >= 30 && <span>{r.label}</span>}
+                  </div>
+                );
+              })}
             {placed.map(({ item, col, cols }) => {
               if (item.kind === 'fixed') {
                 const b = item.fixed;

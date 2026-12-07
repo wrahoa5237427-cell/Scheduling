@@ -182,3 +182,40 @@ Tra cứu trong phiên 3. Nhiều nguồn dưới đây là bản tóm tắt th�
 - **Viết việc cho ngày mai trước khi ngủ** (Scullin và cộng sự, 2018): thí nghiệm phòng ngủ với 57 người trẻ, viết danh sách vài phút giúp ngủ nhanh hơn khoảng 9 phút. Mẫu nhỏ, chi phí thấp.
 - **Lỡ lướt và tự thương mình** (Marlatt và Gordon, 1985; nhiều nghiên cứu sau): coi một lần lỡ là thất bại hoàn toàn dễ biến lỡ thành tái phạm; đối xử tử tế với bản thân sau khi lỡ giúp quay lại nhanh hơn. Đây là cơ sở cho phần giảm hại của chuỗi không lướt (mục 13). Bằng chứng ở lĩnh vực này chủ yếu từ thuốc lá, rượu và ăn uống, chưa kiểm cho lướt mạng.
 - Không dùng khái niệm "dopamine detox": không có bằng chứng.
+
+
+## Cập nhật: giờ sinh hoạt, xếp theo việc, lịch trình trong ngày
+
+**Vì sao đổi.** Học sinh phản hồi rằng web "tính cả giờ ăn cơm, giờ dậy vệ sinh" vào giờ học, chỉ báo "thiếu X giờ" mà không cho thấy một ngày trông thế nào. Nguyên nhân: engine coi mọi khoảng hở ngoài lịch cố định là giờ học, và chỉ xếp theo mục tiêu giờ của từng môn, không xếp theo từng việc.
+
+### Giờ sinh hoạt (`routine.ts`, `kinds.ts`)
+`routineBlocks(việcCốĐịnhTrongNgày, prefs)` suy ra các khoảng không bao giờ được xếp học, không lưu vào DB:
+- **Dậy** (`morning_min`, mặc định 40): từ `wake_min`. Nếu đã phải đi học sớm thì thời gian chuẩn bị trước buổi học đã bao gồm việc này nên không hiện khối riêng.
+- **Ăn trưa**: nếu hai buổi chính (school, class, work) cách nhau không quá 150 phút và nằm trong khoảng 10:00 đến 15:00 thì toàn bộ khoảng nghỉ giữa chúng (trừ thời gian chuẩn bị của buổi sau) là giờ ăn trưa. Không có khoảng nghỉ như vậy thì chừa `lunch_len_min` (60) gần `lunch_start_min` (11:30), trong 10:30 đến 14:30: thử đẩy về sau trước, không được thì lùi về trước. Đã ghi bữa ăn (kind `meal`) vào lịch cố định thì không chừa thêm.
+- **Về nhà nghỉ** (`after_min`, 30): ngay sau buổi chính kết thúc muộn nhất trong ngày.
+- **Ăn tối** (`dinner_len_min` 60, gần `dinner_start_min` 18:00, trong 17:00 đến 21:30), tránh đè các khoảng trên.
+- Đặt số phút bằng 0 thì tắt phần đó. Khoảng 22:00 đến giờ đi ngủ (`sleep_min` đến `bed_min`) là hạ nhịp.
+
+`studyWindows` = `freeWindows` trừ giờ sinh hoạt và các khoảng bận bổ sung (khối đã giữ, kèm giờ nghỉ sau khối). `freeWindows` giữ nguyên nghĩa cũ (chỉ trừ việc cố định kèm chuẩn bị) và vẫn dùng để cảnh báo xung đột.
+
+### Sức chứa từng ngày (`capacity.ts`)
+`buildDays` dựng cho từng ngày không nghỉ: các khe học (`packWindow`), tổng phút khe, phần đã giữ, và ngân sách = min(75% khe, trần ngày trừ phần đã giữ). Dùng chung cho xếp theo việc và xếp theo mục tiêu tuần, nên hai bên luôn thấy cùng một sức chứa.
+
+### Xếp theo việc (`taskplan.ts`)
+`planTasks` xếp từng việc vào đúng giờ:
+1. Chỉ xét việc chưa xong, thuộc lĩnh vực `target`, có hạn trong tầm nhìn (mặc định 14 ngày) hoặc đã quá hạn. Phần cần xếp = ước lượng (nhân hệ số thực tế nếu có) trừ thời gian đã học cho việc, trừ phần đã có khối giữ nguyên, làm tròn lên 5 phút.
+2. Thứ tự: quá hạn trước, rồi hạn gần nhất, rồi ưu tiên, rồi trọng số lĩnh vực, rồi ngày tạo. Việc quá hạn được dồn vào hôm nay và ngày mai.
+3. Ba lượt cho mỗi việc: rải đều tới hạn (mỗi ngày tối thiểu một lượt `focus_min`) trong ngân sách; lấp tiếp trong ngân sách; cuối cùng mới dùng phần dự phòng, vẫn không vượt trần ngày. Không đủ chỗ trước hạn thì ghi vào `risks` (kèm số phút thiếu), không nhồi vào ngày nghỉ hay ngoài giờ.
+4. Việc không hạn hoặc hạn xa chỉ được xếp khi người dùng chưa đặt mục tiêu giờ nào (`fillPerDayMin`, 90 phút mỗi ngày, 7 ngày tới), để lịch không trống trơn. Khi đã có mục tiêu giờ thì các việc này chỉ được gắn nhãn lên khối của lĩnh vực.
+
+### Xếp hoàn chỉnh (`schedule.ts`)
+`planSchedule` = `planTasks` rồi `planWeek` (các khối việc trong tuần được coi như đã giữ chỗ, nên được tính vào mục tiêu của lĩnh vực và không bị tính hai lần), rồi gắn việc cụ thể cho các khối lĩnh vực còn trống nhãn. Kết quả có thêm `taskRisks`, `taskMin`, `usedReserve`. `PlanResult.goalLeftMin` là mục tiêu còn lại theo số thật; `needMin` vẫn là số phút khe (đã chia hệ số thực tế). Lời giải thích dùng số thật: cần = xếp được + thiếu.
+
+### Lịch trình trong ngày (`itinerary.ts`)
+`buildItinerary` ghép việc cố định, thời gian chuẩn bị, giờ sinh hoạt, khối học (kèm tên việc) và các khoảng trống từ 15 phút (khoảng không quá 30 phút nằm giữa hai khối học gọi là nghỉ giải lao) thành một danh sách theo giờ, kèm trạng thái đã qua, đang diễn ra, sắp tới, đã học. Trang Hôm nay hiển thị danh sách này; lưới Tuần vẽ giờ sinh hoạt bằng nền sọc nhạt.
+
+### Thiết lập mới trong `Prefs`
+`morning_min`, `after_min`, `lunch_start_min`, `lunch_len_min`, `dinner_start_min`, `dinner_len_min`, `auto_plan`. Chỉnh ở Cài đặt, mục Giờ sinh hoạt. `auto_plan` bật thì mỗi ngày mở web lần đầu, nếu hôm nay không còn khối nào chờ, web tự gọi `planSchedule` và thay các khối tự xếp chưa khóa.
+
+### Điều kiện bất biến được kiểm (`schedule.test.ts`, 150 kịch bản ngẫu nhiên)
+Không khối nào nằm ngoài khung học thật (không đè việc cố định, chuẩn bị, giờ sinh hoạt); không chồng chéo; không ngày nghỉ, không trước hôm nay hay trước giờ hiện tại; mỗi ngày không vượt trần; khối trỏ tới việc phải tồn tại, chưa xong và cùng lĩnh vực; sổ sách từng việc khớp (đã xếp + còn thiếu = cần, sai lệch dưới 5 phút); kết quả ổn định khi chạy lại.

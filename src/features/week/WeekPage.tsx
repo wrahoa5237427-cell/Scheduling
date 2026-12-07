@@ -4,16 +4,17 @@ import { IconChevronLeft, IconChevronRight, IconPlus, IconRefresh } from '../../
 import { Meter, Notice } from '../../components/ui';
 import { useToast } from '../../components/Toast';
 import { useData } from '../../data/DataProvider';
-import { feasibilityCopy } from '../../engine/copy';
+import { feasibilityCopy, taskRiskCopy } from '../../engine/copy';
 import { blockStates } from '../../engine/blocks';
 import { minutesOfDay, spanText } from '../../engine/time';
 import { areaMap } from '../../lib/areas';
-import { addDays, formatWeekRange } from '../../lib/dates';
+import { addDays, formatDateLong, formatWeekRange } from '../../lib/dates';
 import { formatMinutes } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 import type { PlanBlock } from '../../types';
 import { BlockDialog } from './BlockDialog';
 import { FixedBlocksDialog } from './FixedBlocksDialog';
+import { HowWeCount } from './HowWeCount';
 import { WeekGrid, WeekList } from './WeekGrid';
 import { usePlanPreview } from './usePlanPreview';
 
@@ -100,7 +101,7 @@ export function WeekPage() {
             <IconPlus size={18} />
             Thêm khối học
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => void replan()} disabled={busy || preview.isPast || !preview.hasTargets}>
+          <button type="button" className="btn btn-primary" onClick={() => void replan()} disabled={busy || preview.isPast || !preview.canPlan}>
             <IconRefresh size={18} />
             {busy ? 'Đang xếp…' : weekHasPlan ? 'Xếp lại phần còn lại' : 'Xếp lịch tuần'}
           </button>
@@ -126,28 +127,40 @@ export function WeekPage() {
             >
               {copy.body}
               {preview.yieldUsed < 1 ? ` Kế hoạch đã tính theo việc bạn thường học được khoảng ${Math.round(preview.yieldUsed * 100)}% thời gian dự định.` : ''}
+              {feasibility.taskRisks.length > 0 && (
+                <ul className="risk-list">
+                  {feasibility.taskRisks.slice(0, 5).map((r) => (
+                    <li key={r.task_id}>{taskRiskCopy(r, r.due ? formatDateLong(r.due) : '')}</li>
+                  ))}
+                  {feasibility.taskRisks.length > 5 && <li>Và {feasibility.taskRisks.length - 5} việc khác.</li>}
+                </ul>
+              )}
             </Notice>
             {targetAreas.length > 0 && (
               <div className="stack-sm" style={{ marginTop: 8 }}>
                 {targetAreas.map((a) => {
                   const target = targets[a.id] ?? 0;
                   const short = result.shortfall[a.id] ?? 0;
-                  const covered = Math.max(0, target - short);
                   const doneMin = done[a.id] ?? 0;
+                  const planned = result.planned[a.id] ?? 0;
+                  const foot = [planned > 0 && `Đã xếp thêm ${formatMinutes(planned)}`, short > 0 && `Thiếu ${spanText(short)}`]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                     <Meter
                       key={a.id}
                       label={a.name}
                       area={a}
-                      value={covered}
+                      value={Math.min(doneMin, target)}
                       max={target}
-                      valueText={`${formatMinutes(covered)} / ${formatMinutes(target)}`}
-                      foot={short > 0 ? `Thiếu ${spanText(short)}` : doneMin > 0 ? `Đã học ${formatMinutes(doneMin)}` : undefined}
+                      valueText={`Đã học ${formatMinutes(doneMin)} / ${formatMinutes(target)}`}
+                      foot={foot || undefined}
                     />
                   );
                 })}
               </div>
             )}
+            <HowWeCount prefs={prefs} />
           </section>
         )}
 
