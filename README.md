@@ -40,7 +40,7 @@ Cần Node 20 trở lên để chạy app. `npm test` chạy TypeScript trực t
 
 ## Thiết lập Supabase
 
-1. Tạo một project Supabase **mới**, mở SQL Editor, chạy lần lượt từng file trong `supabase/migrations/` theo thứ tự tên: `20261201000000_schema.sql`, `20261202000000_countdowns.sql` rồi `20261203000000_limits_and_error_log.sql` (dán từng file vào SQL Editor và bấm Run, hoặc `supabase db push`). Mỗi file chạy một lần; file schema tự kiểm tra ở cuối và hủy cả giao dịch nếu có gì sai.
+1. Tạo một project Supabase **mới**, mở SQL Editor, chạy lần lượt từng file trong `supabase/migrations/` theo thứ tự tên: `20261201000000_schema.sql`, `20261202000000_countdowns.sql`, `20261203000000_limits_and_error_log.sql` rồi `20261204000000_detox.sql` (hai bảng của Trại cai nghiện; chưa chạy file này thì trang Trại cai nghiện chỉ hiện hướng dẫn, phần còn lại của web vẫn chạy) (dán từng file vào SQL Editor và bấm Run, hoặc `supabase db push`). Mỗi file chạy một lần; file schema tự kiểm tra ở cuối và hủy cả giao dịch nếu có gì sai.
    Đang dùng một project cũ từ bản trước (có bảng `areas` dùng chung và cột `*_legacy`)? File trên sẽ báo lỗi và không đổi gì. Hoặc tạo project mới, hoặc chạy `supabase/reset_dev.sql` trước (**xóa sạch dữ liệu ứng dụng**, không hoàn tác được) rồi mới chạy schema.
 2. Lấy **Project URL** và **publishable key** ở Project Settings > API.
 3. Authentication > Providers > Email: nếu không muốn xác nhận email thì tắt "Confirm email".

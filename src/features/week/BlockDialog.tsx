@@ -41,7 +41,7 @@ function BlockForm({ block, days, defaultDay, onClose }: Omit<Props, 'open'>) {
   const [end, setEnd] = useState(fmtMin(block?.end_min ?? Math.max(prefs.wake_min, 480) + prefs.focus_min));
   const [title, setTitle] = useState(block?.title ?? '');
   const [status, setStatus] = useState<PlanStatus>(block?.status ?? 'planned');
-  const [locked, setLocked] = useState(block?.locked ?? true);
+  const [locked, setLocked] = useState(true); // khối do người dùng tự thêm hoặc tự sửa thì mặc định giữ nguyên khi tự xếp lại
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -144,7 +144,7 @@ function BlockForm({ block, days, defaultDay, onClose }: Omit<Props, 'open'>) {
         <input type="checkbox" className="check" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
         <span>
           Giữ nguyên khối này khi xếp lại lịch tuần
-          <span className="hint" style={{ display: 'block' }}>Khối đã khóa không bị web dời đi.</span>
+          <span className="hint" style={{ display: 'block' }}>Khối đã khóa không bị web dời đi. Nếu đã quá giờ mà chưa làm, web vẫn xếp bù phần đó vào khung còn lại.</span>
         </span>
       </label>
       <div className="form-actions">

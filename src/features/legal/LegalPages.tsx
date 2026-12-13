@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-const UPDATED = '29/11/2026';
+const UPDATED = '11/12/2026';
 /** Email liên hệ hiện ở cuối hai trang. Đặt biến môi trường VITE_CONTACT_EMAIL để hiện. */
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim();
 
@@ -108,6 +108,11 @@ export function PrivacyPage() {
         <p>
           Để web hoạt động, trình duyệt lưu phiên đăng nhập, tùy chọn giao diện sáng hoặc tối và một vài trạng thái tạm như phiên học đang chạy.
           Đăng xuất hoặc xóa dữ liệu trang trong trình duyệt sẽ xóa chúng.
+        </p>
+        <p>
+          Để mở nhanh, web còn lưu tạm trong trình duyệt một bản sao dữ liệu học của bạn (việc, lịch, phiên học, ghi chú, số liệu dùng điện thoại,
+          mốc đếm ngược và thiết lập). Bản sao này chỉ nằm trên thiết bị của bạn, được thay bằng dữ liệu mới nhất mỗi lần web tải lại và bị xóa
+          khi bạn đăng xuất. Nếu dùng máy chung, hãy đăng xuất sau khi dùng.
         </p>
       </Section>
       <Section title="Bảo mật">

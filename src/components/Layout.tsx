@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthProvider';
 import { useTimer } from '../features/focus/TimerProvider';
+import { useAutoPlan } from '../features/today/useAutoPlan';
 import { formatClock } from '../lib/format';
 import { getThemePref, resolveTheme, setThemePref } from '../lib/theme';
 import { remainingSeconds } from '../lib/timer';
@@ -21,7 +22,7 @@ const NAV_MORE = [
   { to: '/countdown', label: 'Đếm ngược', icon: IconHourglass, end: false },
   { to: '/progress', label: 'Tiến độ', icon: IconChart, end: false },
   { to: '/projects', label: 'Dự án', icon: IconFolder, end: false },
-  { to: '/environment', label: 'Dọn môi trường', icon: IconPhone, end: false },
+  { to: '/detox', label: 'Trại cai nghiện', icon: IconPhone, end: false },
   { to: '/settings', label: 'Cài đặt', icon: IconSliders, end: false },
 ];
 
@@ -70,6 +71,7 @@ export function ThemeButton() {
 
 export function Layout() {
   const { session, signOut } = useAuth();
+  useAutoPlan(); // lịch tự theo kịp thực tế ở mọi trang
   return (
     <div className="shell">
       <a className="skip-link" href="#main">

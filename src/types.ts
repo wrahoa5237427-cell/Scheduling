@@ -232,3 +232,19 @@ export interface Experiment {
 export type ExperimentInput = Pick<Experiment, 'kind' | 'metric' | 'start_day' | 'days' | 'baseline_days'> & {
   note?: string | null;
 };
+
+/** Trại cai nghiện: chương trình nghỉ kỹ thuật số theo cấp (bảng detox_programs và detox_days). */
+export type DetoxTier = 'light' | 'moderate' | 'heavy';
+export type DetoxLevel = 1 | 2 | 3 | 4;
+export interface DetoxProgram {
+  tier: DetoxTier;
+  level: DetoxLevel;
+  level_since: string; // ngày bắt đầu ở cấp hiện tại
+  started_on: string; // ngày bắt đầu chương trình
+  baseline_min: number | null; // trung vị số phút điện thoại mỗi ngày lúc bắt đầu; null nếu chưa đủ số liệu
+}
+export interface DetoxDay {
+  day: string;
+  done: string[]; // mã nhiệm vụ đã tích trong ngày
+  craving: number | null; // 1 đến 5
+}

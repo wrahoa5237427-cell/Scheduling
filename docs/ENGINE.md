@@ -215,7 +215,64 @@ Tra cứu trong phiên 3. Nhiều nguồn dưới đây là bản tóm tắt th�
 `buildItinerary` ghép việc cố định, thời gian chuẩn bị, giờ sinh hoạt, khối học (kèm tên việc) và các khoảng trống từ 15 phút (khoảng không quá 30 phút nằm giữa hai khối học gọi là nghỉ giải lao) thành một danh sách theo giờ, kèm trạng thái đã qua, đang diễn ra, sắp tới, đã học. Trang Hôm nay hiển thị danh sách này; lưới Tuần vẽ giờ sinh hoạt bằng nền sọc nhạt.
 
 ### Thiết lập mới trong `Prefs`
-`morning_min`, `after_min`, `lunch_start_min`, `lunch_len_min`, `dinner_start_min`, `dinner_len_min`, `auto_plan`. Chỉnh ở Cài đặt, mục Giờ sinh hoạt. `auto_plan` bật thì mỗi ngày mở web lần đầu, nếu hôm nay không còn khối nào chờ, web tự gọi `planSchedule` và thay các khối tự xếp chưa khóa.
+`morning_min`, `after_min`, `lunch_start_min`, `lunch_len_min`, `dinner_start_min`, `dinner_len_min`, `auto_plan`. Chỉnh ở Cài đặt, mục Giờ sinh hoạt. `auto_plan` bật thì web tự xếp lại khi dữ liệu đổi hoặc có khối quá giờ mà chưa làm (xem mục "Lịch tự điều chỉnh" bên dưới).
 
 ### Điều kiện bất biến được kiểm (`schedule.test.ts`, 150 kịch bản ngẫu nhiên)
 Không khối nào nằm ngoài khung học thật (không đè việc cố định, chuẩn bị, giờ sinh hoạt); không chồng chéo; không ngày nghỉ, không trước hôm nay hay trước giờ hiện tại; mỗi ngày không vượt trần; khối trỏ tới việc phải tồn tại, chưa xong và cùng lĩnh vực; sổ sách từng việc khớp (đã xếp + còn thiếu = cần, sai lệch dưới 5 phút); kết quả ổn định khi chạy lại.
+
+## Cập nhật: lịch tự điều chỉnh theo thực tế (`missed.ts`, `autoplan.ts`, `features/today/useAutoPlan.ts`)
+
+**Mục đích.** Lịch luôn linh hoạt: bận và không đạt chỉ tiêu thì các ngày sau xếp lại, việc ưu tiên cao xếp trước.
+
+**Khi nào xếp lại.** Hook `useAutoPlan` chạy trong `Layout` nên có tác dụng ở mọi trang (trước đây chỉ ở trang Hôm nay). Sau 900 ms gom thay đổi, `decideAutoPlan` (hàm thuần, có test) trả lời có cần xếp lại không:
+- Dấu vân tay `planSignature` đổi: việc chưa xong (hạn, ước lượng, ưu tiên, lĩnh vực), mục tiêu tuần, lĩnh vực, lịch cố định, ngày nghỉ, giờ sinh hoạt, ngày hôm nay. Dấu KHÔNG gồm các khối đã xếp; nếu gồm, mỗi lần xếp sẽ đổi dấu và gọi lần tiếp theo mãi.
+- Có khối tự xếp, chưa khóa, còn `planned` đã qua giờ kết thúc: lần xếp xóa các khối đó rồi xếp lại phần chưa làm vào khung còn lại.
+- Có khối quá giờ mà engine không được xóa (người dùng thêm, đã khóa): chỉ gây MỘT lần xếp lại cho mỗi tập khối như vậy, vì tập khối được ghi vào dấu đã lưu (`dấu|id1,id2`). Bản trước coi mọi khối quá giờ là điều kiện luôn đúng nên xếp lại liên tục.
+- Lớp bảo vệ thứ hai trong hook: cùng một dấu không được xếp lại quá một lần mỗi phút; lưu lỗi thì chờ 30 giây rồi tự thử lại.
+- Không xếp khi chưa tải xong dữ liệu thật (`synced`): bản chụp cũ trong trình duyệt có thể làm ghi đè lịch mới hơn trên máy chủ.
+
+**Khối quá giờ mà chưa làm.** Điều kiện `isMissed`: còn `planned`, nằm hôm nay, `end_min <= bây giờ`, không phải khối đang chạy timer. `planSchedule` gọi `discountMissed`: khối như vậy (nếu được giữ lại vì do người dùng thêm hoặc đã khóa) coi như `skipped` khi tính: không phủ mục tiêu lĩnh vực, không phủ việc, không ăn vào trần giờ học của ngày. Nhờ vậy phần chưa làm được xếp bù. Dữ liệu đã lưu không bị đổi.
+
+**Một điều kiện thay được dùng chung.** `isAutoReplaceable` (tự xếp, chưa khóa, `planned`, trong `[fromDay, planHorizonEnd]`, không phải khối đang chạy) được dùng cho bản xem trước, `replacePlan` và quyết định xếp lại; trước đây ba nơi tự viết lại, dễ lệch nhau.
+
+**Thời gian trôi.** `usePlanPreview` tính lại mỗi phút (khi tuần đang xem là tuần hiện tại), vì kết quả phụ thuộc giờ hiện tại. `planSchedule` mất khoảng 1,3 ms với 40 việc, nên không cần Web Worker.
+
+**Đã kiểm (`autoplan.test.ts`, 17 kịch bản).** Mỗi test (b) đã được kiểm bằng cách tắt `discountMissed` để chắc nó thật sự thất bại khi lỗi quay lại; test vòng lặp (d) cũng vậy khi coi mọi khối quá giờ là thay được.
+
+## Cập nhật: tăng tốc (`data/snapshot.ts`, `lib/optimistic.ts`, `DataProvider`)
+- Bản chụp dữ liệu trong `localStorage` (`lichhoc:snap:<userId>`, tối đa 14 ngày, xóa khi đăng xuất) hiện ngay khi mở; dữ liệu thật tải ngầm rồi thay thế. Cờ `synced` cho biết dữ liệu thật đã về.
+- Tải ngầm lỗi mạng: giữ nguyên dữ liệu đang hiện, chỉ báo nhẹ (không quá một lần mỗi phút), không bật màn hình lỗi.
+- Cập nhật lạc quan cho: tạo, sửa, xóa việc; thêm, sửa, xóa khối học; `replacePlan`; trạng thái ngày; ý nghĩ; lần lướt; số liệu điện thoại; mốc đếm ngược; thiết lập. Hàng mới dùng id sinh ở trình duyệt (`newId`), gửi lên máy chủ cùng id nên không phải đổi id sau. Máy chủ báo lỗi thì hoàn lại đúng như cũ. Dùng upsert thay vì map để lần tải ngầm xóa mất hàng tạm không làm mất kết quả thật.
+
+## Cập nhật: Trại cai nghiện (`engine/detoxCatalog.ts`, `engine/detox.ts`, `features/detox/*`)
+
+**Việc nó làm.** Chương trình 4 cấp để bớt lướt vô thức, thay trang Dọn môi trường làm mục chính trong menu. Trang Dọn môi trường vẫn còn ở `/environment` làm thư viện hướng dẫn iPhone và Android và thử nghiệm 14 ngày; mỗi nhiệm vụ có nút "Cách làm chi tiết" trỏ tới `/environment#<mã>` (trang đã tự cuộn và mở sẵn phần Cách làm).
+
+**Dữ liệu.** Hai bảng mới trong `supabase/migrations/20261204000000_detox.sql` (CHƯA áp vào Supabase, cần người dùng cho phép): `detox_programs` (một dòng mỗi người: mức hỗ trợ, cấp, ngày vào cấp, ngày bắt đầu, baseline) và `detox_days` (một dòng mỗi ngày: mã nhiệm vụ đã tích, mức thèm 1 đến 5). Chưa có bảng thì trang hiện hướng dẫn chạy migration, phần còn lại của web không ảnh hưởng. Dùng lại các bảng có sẵn: `drift_days` (số phút, baseline) và `urges` (nút Khoan đã tự tính một nhiệm vụ).
+
+**Cấp và nhiệm vụ** (13 nhiệm vụ, mỗi cái có nhãn bằng chứng, giới hạn và nguồn bấm được; xem `TASKS`):
+- Cấp 1 Dọn nhẹ: tắt thông báo app lướt và gom phần còn lại 3 lần mỗi ngày; sạc ngoài phòng ngủ; Khoan đã (tự tính); kế hoạch "nếu … thì …".
+- Cấp 2 Thêm ma sát: đen trắng; dời app khỏi màn hình chính; cổng chờ; bỏ streak.
+- Cấp 3 Cắt nguồn chính: gỡ hoặc ẩn video ngắn; xem trọn một video; giảm 10 đến 20% mỗi tuần.
+- Cấp 4 Nghỉ hẳn: ghi sẵn việc thay thế; nghỉ Facebook, Instagram, TikTok 7 ngày. Luôn nhắc người lớn đồng hành (dưới 16 tuổi).
+- Bốn nhãn theo yêu cầu: Mạnh (2 nhiệm vụ), Vừa (4), Gián tiếp (3), Chưa rõ (4). Nhiều nhãn thấp là cố ý: nghiên cứu thật sự chưa chắc, và `bed_charge` được xếp "Gián tiếp" vì cả 20 nghiên cứu của Carter 2016 đều cắt ngang. Giữ nguyên Zalo, Messenger, YouTube xem video dài; có test chặn nhiệm vụ nào gỡ hay nghỉ hẳn chúng.
+- ĐÃ BỎ khỏi bản nháp: "chặn internet di động 14 ngày" (Castelo 2025), vì nó chặn luôn Zalo và Messenger trên điện thoại, trái yêu cầu giữ app nhắn tin. Bằng chứng của nó chỉ dùng để giải thích vì sao đi từng bước (chỉ 25,5% người giữ nổi việc chặn).
+
+**Mức hỗ trợ** (`assessTier`). Lấy mức CAO HƠN của hai tín hiệu: trung vị `drift_days.minutes` của 14 ngày trước hôm nay (cần ít nhất 5 ngày; mốc tạm 180 và 300 phút) và điểm 5 câu tự đánh giá (0 đến 15; mốc 5 và 10). Mốc phút là mốc để chọn điểm xuất phát, không phải ngưỡng chẩn đoán: 300 phút tham chiếu mức trung bình khoảng 314 phút của mẫu Castelo 2025, và Ebster 2026 dùng khoảng 4 giờ mỗi ngày cho "dùng nặng". Chọn mức cao hơn vì sai về phía thận trọng chỉ làm chương trình chậm hơn, còn sai ngược lại dễ làm người ta bỏ cuộc.
+- Khác bản nháp trong handoff: mọi mức đều BẮT ĐẦU Ở CẤP 1. Mức quyết định tốc độ và trần cấp (`TIERS`): nhẹ tối thiểu 5 ngày mỗi cấp, trần cấp 2; vừa 7 ngày, trần cấp 3; nhiều 7 ngày, trần cấp 4 và chỉ bắt buộc 2 việc đầu mỗi cấp. Lý do: bằng chứng cho thấy người ta khó giữ thay đổi mạnh ngay từ đầu (95% không giữ nổi mốc 30 hoặc 60 phút; 25,5% giữ nổi việc chặn hẳn).
+- KHÔNG dùng thang BSMAS hay SAS-SV như bản nháp gợi ý. Chưa lấy được bài gốc để xác minh điểm cắt và điều kiện sử dụng, và bản dịch tiếng Việt tự soạn sẽ không còn được kiểm định. Thay bằng 5 câu định hướng tự soạn (`SELF_QUESTIONS`), ghi rõ không phải thang chẩn đoán. Muốn thêm SAS-SV (Kwon 2013, PLOS ONE, truy cập mở) thì phải đọc bài gốc và tìm bản tiếng Việt đã kiểm định.
+
+**Xét cấp** (`evaluateProgram`, chỉ ĐỀ XUẤT; đổi cấp luôn do người dùng bấm):
+- Ngày đạt: mọi việc bắt buộc của cấp đã xong. Việc `setup` tính từ ngày tích đầu tiên (kể từ khi bắt đầu chương trình), việc `daily` phải tích đúng ngày, việc tự động lấy từ `urges`.
+- Lên cấp: ít nhất 7 ngày ở cấp (5 với mức nhẹ), ít nhất 5 ngày đạt trong 7 ngày gần nhất, và trung vị số phút của 7 ngày đã qua giảm từ 20% so với baseline. So sánh bằng số nguyên vì `1 - 240/300` ra 0,19999999999999996 trong số thực (lỗi này đã bắt được bằng test). Hôm nay chỉ tính khi đã đạt.
+- Lùi nhẹ: hôm nay và hôm qua, hoặc hôm qua và hôm kia, đều từ 150% baseline, và nằm trong cấp hiện tại. Cấp 1 không lùi. Lời lẽ không phán xét; có test quét từ cấm.
+- Thiếu số liệu thì hỏi thêm số phút (`need_data`), không chặn người dùng: luôn có nút đổi cấp thủ công, cấp vượt trần của mức thì web hỏi lại.
+- Chưa có baseline thì lấy trung vị 7 ngày đầu của chương trình khi đã đủ 5 ngày.
+- Check-in mức thèm 1 đến 5 chỉ để tự quan sát; nó chỉ ảnh hưởng việc hiện khối "Cần hỗ trợ" nổi bật (mức nhiều, hoặc 3 lần gần nhất đều từ 4 trở lên).
+
+**Nguồn đã xác minh** (đọc tóm tắt gốc hoặc trang của tạp chí trong tháng 12/2026; chỗ nào chỉ đọc được qua bài tường thuật thì ghi ở `finding`): Lambert 2022, Allcott 2020, Nguyen 2025 (số liệu r từ tóm tắt APA; phần so sánh thời lượng với kiểu dùng khó kiềm chế lấy từ bài tường thuật vì toàn văn chặn truy cập tự động), Grüning 2023 (one sec), Carter 2016, Lally 2010, Kushlev 2016, Stothart 2015, Fitz 2019, Gollwitzer & Sheeran 2006, Zimmermann & Sobolev 2023, van Essen 2023, Tam & Inzlicht 2024, Hunt 2018, Bradley 2026, Plackett 2023, Castelo 2025, Ebster 2026, Cleveland Clinic, Harvard Health. Số 111 là Tổng đài quốc gia bảo vệ trẻ em (miễn phí, 24/7); web mô tả nó là đường dây về trẻ em nói chung, không phải đường dây khủng hoảng tâm thần.
+
+**Phát hiện cần biết.** Hunt 2018 (giới hạn 30 phút) là nghiên cứu hay được trích nhất, nhưng bốn thí nghiệm năm 2026 (Bradley, 873 người) không lặp lại được, và các tác giả gợi ý giảm theo tỷ lệ 10 đến 20%. Vì vậy nhiệm vụ giảm thời gian dùng mốc tương đối, nhãn "Chưa rõ", và mục `time_limit` ở Dọn môi trường được hạ từ "vừa" xuống "lẫn lộn". Mục `gate` được sửa: điều hiệu quả trong nghiên cứu one sec là khoảng chờ kèm lựa chọn bỏ qua ngay, còn lời nhắc bắt suy nghĩ đứng riêng thì không thấy tác dụng (trước đó ghi nhầm là câu hỏi "mở để làm gì" có tác dụng).
+
+**Kiểm.** `detox.test.ts` 33 test: catalog (mọi nhiệm vụ có nhãn, giới hạn, nguồn https; không "chưa được kiểm chứng", không "nghiện"), an toàn (không gỡ hay chặn app nhắn tin hoặc YouTube xem video dài), phân mức, ngày đạt, lên và lùi cấp, trần theo mức, dải 7 ngày. Giao diện đã chạy thử trong jsdom với dữ liệu giả (`app/smoke`, 23 kiểm tra): bắt đầu, tích và bỏ tích, check-in, đổi cấp, dừng, lỗi lưu thì hoàn lại, bảng chưa tồn tại. Chưa xem trên trình duyệt thật.
+

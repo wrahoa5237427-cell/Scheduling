@@ -3,6 +3,7 @@ import { addDays } from '../lib/dates.ts';
 import { compareOpen } from '../lib/stats.ts';
 import type { PlannedBlock } from './capacity.ts';
 import { scaledEstimate } from './estimates.ts';
+import { discountMissed } from './missed.ts';
 import { DEFAULT_TASK_MIN } from './order.ts';
 import { planWeek } from './planner.ts';
 import type { PlanInput, PlanResult } from './planner.ts';
@@ -19,6 +20,7 @@ export interface ScheduleInput extends PlanInput {
   spent: Readonly<Record<string, number>>; // phút đã học cho từng việc
   bias?: number | null;
   horizonDays?: number;
+  runningBlockId?: string | null; // khối đang chạy timer: không bị coi là đã quá giờ
 }
 
 export interface ScheduleResult extends PlanResult {
@@ -58,6 +60,8 @@ export function planSchedule(input: ScheduleInput): ScheduleResult {
   const we = addDays(input.weekStart, 6);
   const fromDay = input.fromDay > input.weekStart ? input.fromDay : input.weekStart;
   const bias = input.bias ?? null;
+  // Khối đã quá giờ mà chưa làm không được tính là đã phủ: phần chưa làm phải được xếp bù vào khung còn lại.
+  const keep = discountMissed(input.keep, fromDay, input.nowMin, input.runningBlockId ?? null);
 
   const tasksRes = planTasks({
     fromDay,
@@ -66,7 +70,7 @@ export function planSchedule(input: ScheduleInput): ScheduleResult {
     tasks: input.tasks,
     areas: input.areas,
     spent: input.spent,
-    keep: input.keep,
+    keep,
     fixed: input.fixed,
     restDays: input.restDays,
     prefs: input.prefs,
@@ -76,7 +80,7 @@ export function planSchedule(input: ScheduleInput): ScheduleResult {
   });
 
   // Khối việc nằm trong tuần được tính như đã giữ chỗ: chiếm khe và được tính vào mục tiêu của lĩnh vực.
-  const weekKeep = input.keep.filter((b) => b.day >= input.weekStart && b.day <= we);
+  const weekKeep = keep.filter((b) => b.day >= input.weekStart && b.day <= we);
   const taskKeep: PlanBlock[] = tasksRes.blocks
     .filter((b) => b.day <= we)
     .map((b, i) => ({
@@ -98,7 +102,7 @@ export function planSchedule(input: ScheduleInput): ScheduleResult {
     if (id) scheduledMin.set(id, (scheduledMin.get(id) ?? 0) + m);
   };
   for (const b of tasksRes.blocks) add(b.task_id, b.end_min - b.start_min);
-  for (const b of input.keep) if (b.status === 'planned' && b.day >= fromDay) add(b.task_id, b.end_min - b.start_min);
+  for (const b of keep) if (b.status === 'planned' && b.day >= fromDay) add(b.task_id, b.end_min - b.start_min);
   const labeled = labelAreaBlocks(week.blocks, input.tasks, input.spent, scheduledMin, bias);
 
   const blocks = [...tasksRes.blocks, ...labeled].sort(byDayStart);

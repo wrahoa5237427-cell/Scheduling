@@ -392,3 +392,23 @@ test('buildItinerary: khoảng trống ngắn giữa hai khối học gọi là 
   const frees = it.items.filter((x) => x.kind === 'free');
   assert.deepEqual(frees.map((x) => [x.start, x.end, x.label]), [[1180, 1200, 'Nghỉ giải lao'], [1240, 1320, 'Trống']]);
 });
+
+test('planTasks: thiếu chỗ thì việc ưu tiên cao được giữ chỗ, việc ưu tiên thấp nhường lại và bị báo rõ', () => {
+  const p = safePrefs({ ...DEFAULT_PREFS, day_cap_min: 120 });
+  const low = mkTask('thap', 'math', { due_date: '2026-12-05', estimated_minutes: 90, priority: 'LOW' }); // hạn sớm hơn
+  const high = mkTask('cao', 'math', { due_date: '2026-12-06', estimated_minutes: 90, priority: 'HIGH' });
+  // Chỉ có thứ Bảy là xếp được (Chủ nhật nghỉ): hai việc tranh nhau 120 phút của một ngày
+  const res = planTasks(base({ fromDay: '2026-12-05', horizonDays: 2, restDays: new Set(['2026-12-06']), prefs: p, tasks: [low, high] }));
+  assert.equal(sumLen(res.blocks.filter((b) => b.task_id === 'cao')), 90, 'việc ưu tiên cao phải đủ chỗ');
+  assert.deepEqual(res.risks.map((r) => r.task_id), ['thap']);
+  assert.ok(sumLen(res.blocks) <= 120, 'không vượt trần ngày');
+});
+
+test('planTasks: việc ưu tiên thấp có hạn gần vẫn giữ chỗ khi việc ưu tiên cao còn nhiều ngày để làm', () => {
+  const low = mkTask('thap', 'math', { due_date: '2026-12-01', estimated_minutes: 60, priority: 'LOW' });
+  const high = mkTask('cao', 'math', { due_date: '2026-12-06', estimated_minutes: 120, priority: 'HIGH' });
+  const res = planTasks(base({ tasks: [low, high] }));
+  assert.equal(res.risks.length, 0);
+  assert.equal(sumLen(res.blocks.filter((b) => b.task_id === 'thap')), 60);
+  assert.ok(res.blocks.filter((b) => b.task_id === 'thap').every((b) => b.day <= '2026-12-01'), 'việc hạn gần phải xong đúng hạn');
+});

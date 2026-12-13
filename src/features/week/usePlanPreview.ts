@@ -5,11 +5,13 @@ import { estimateBias } from '../../engine/estimates';
 import { assess } from '../../engine/feasibility';
 import type { Feasibility } from '../../engine/feasibility';
 import { yieldFactor } from '../../engine/insights';
+import { isAutoReplaceable, planHorizonEnd } from '../../engine/missed';
 import type { PlanArea } from '../../engine/planner';
 import { planSchedule } from '../../engine/schedule';
 import type { ScheduleResult } from '../../engine/schedule';
 import { ceilTo, minutesOfDay } from '../../engine/time';
 import { addDays, parseISODate } from '../../lib/dates';
+import { useNow } from '../../lib/useNow';
 import { effectiveTargets, sumByArea } from '../../lib/stats';
 import type { PlanBlock } from '../../types';
 
@@ -33,11 +35,14 @@ export function usePlanPreview(ws: string, targetOverride?: Record<string, numbe
   const { areas, goals, entries, plan, fixedBlocks, restDays, prefs, today, tasks } = useData();
   const { timer } = useTimer();
   const runningBlockId = timer?.plan_block_id ?? null;
+  // Xếp theo giờ hiện tại nên phải tính lại khi thời gian trôi (mỗi phút), nếu không khối mới có thể rơi vào quá khứ.
+  const nowTick = Math.floor(useNow(60_000).getTime() / 60_000);
+  const timeKey = ws <= today ? nowTick : 0; // tuần sau chưa tới nên không phụ thuộc giờ hiện tại
   return useMemo(() => {
     const we = addDays(ws, 6);
     const fromDay = ws > today ? ws : today;
     // Việc có hạn được nhìn trước 14 ngày, có thể sang tuần sau; replacePlan xóa khối tự xếp tới cùng mốc này.
-    const horizonEnd = addDays(fromDay, 13) > we ? addDays(fromDay, 13) : we;
+    const horizonEnd = planHorizonEnd(fromDay, ws);
     const targets = targetOverride ?? effectiveTargets(goals, ws);
     const doneSec = sumByArea(entries, parseISODate(ws), parseISODate(addDays(ws, 7)));
     const done: Record<string, number> = {};
@@ -46,13 +51,7 @@ export function usePlanPreview(ws: string, targetOverride?: Record<string, numbe
     for (const e of entries) if (e.task_id) spent[e.task_id] = (spent[e.task_id] ?? 0) + e.duration_seconds / 60;
     for (const id of Object.keys(spent)) spent[id] = Math.round(spent[id]);
     // Khối đang có timer chạy không bị xếp lại: nó được giữ nguyên và engine tránh đè lên nó.
-    const replaced = (b: PlanBlock) =>
-      b.id !== runningBlockId &&
-      b.source === 'auto' &&
-      !b.locked &&
-      b.status === 'planned' &&
-      b.day >= fromDay &&
-      b.day <= horizonEnd;
+    const replaced = (b: PlanBlock) => isAutoReplaceable(b, fromDay, horizonEnd, runningBlockId);
     const keep = plan.filter((b) => b.day >= ws && b.day <= horizonEnd && !replaced(b));
     const planAreas: PlanArea[] = areas.map((a) => ({
       id: a.id,
@@ -78,6 +77,7 @@ export function usePlanPreview(ws: string, targetOverride?: Record<string, numbe
       spent,
       bias: estimateBias(tasks, entries)?.ratio ?? null,
       horizonDays: 14,
+      runningBlockId,
     });
     const hasTargets = planAreas.some((a) => a.kind === 'target' && (targets[a.id] ?? 0) > 0);
     return {
@@ -91,5 +91,5 @@ export function usePlanPreview(ws: string, targetOverride?: Record<string, numbe
       canPlan: hasTargets || result.blocks.length > 0 || result.taskRisks.length > 0,
       yieldUsed: y,
     };
-  }, [ws, targetOverride, areas, goals, entries, plan, fixedBlocks, restDays, prefs, today, tasks, runningBlockId]);
+  }, [ws, targetOverride, areas, goals, entries, plan, fixedBlocks, restDays, prefs, today, tasks, runningBlockId, timeKey]);
 }

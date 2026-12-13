@@ -26,7 +26,6 @@ import { TaskDialog } from '../tasks/TaskDialog';
 import { TaskRow } from '../tasks/TaskRow';
 import { DayItinerary } from './DayItinerary';
 import { DayRibbon } from './DayRibbon';
-import { useAutoPlan } from './useAutoPlan';
 import type { CSSProperties } from 'react';
 
 const ENERGY: { value: Energy; label: string }[] = [
@@ -49,7 +48,6 @@ export function TodayPage() {
   const data = useData();
   const { areas, allAreas, tasks, plan, fixedBlocks, dayStates, entries, restDays, prefs, today, weekStart, goals, thoughts } = data;
   const now = useNow();
-  useAutoPlan();
   const areaById = useMemo(() => areaMap(allAreas), [allAreas]);
   const bias = useMemo(() => estimateBias(tasks, entries)?.ratio ?? null, [tasks, entries]);
   const view = useMemo(

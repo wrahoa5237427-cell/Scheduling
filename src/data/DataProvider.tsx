@@ -1,9 +1,11 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../features/auth/AuthProvider';
+import { isAutoReplaceable, planHorizonEnd } from '../engine/missed';
 import { addDays, parseISODate, todayISO, weekStartISO } from '../lib/dates';
+import { newId, removeId, upsertFirst, upsertLast } from '../lib/optimistic';
 import { DEFAULT_PREFS, normalizePrefs } from '../lib/prefs';
 import { TIMER_STORAGE_KEY, activePlanBlockId } from '../lib/timer';
 import type {
@@ -12,6 +14,7 @@ import type {
   Countdown, CountdownInput, TaskInput, Thought, TimeEntry, TimeEntryInput, Urge, UrgeInput, WeeklyGoal,
 } from '../types';
 import * as api from './api';
+import { readSnapshot, writeSnapshot } from './snapshot';
 import { sortCountdowns } from '../lib/countdown';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -27,6 +30,7 @@ export interface PlannedInput {
 
 interface DataValue {
   status: LoadStatus;
+  synced: boolean; // đã tải dữ liệu thật từ máy chủ ít nhất một lần (khác với bản chụp hiện tạm)
   error: string | null;
   reload: () => Promise<void>;
   userId: string;
@@ -108,6 +112,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
   const [status, setStatus] = useState<LoadStatus>('loading');
+  const [synced, setSynced] = useState(false);
+  const lastLoadErrAt = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [allAreas, setAllAreas] = useState<Area[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -137,6 +143,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, []);
   const weekStart = useMemo(() => weekStartISO(parseISODate(today)), [today]);
+
+  // Bản mới nhất của vài danh sách, để các thao tác lạc quan đọc được mà không phải đổi danh sách phụ thuộc.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  const dayStatesRef = useRef(dayStates);
+  dayStatesRef.current = dayStates;
+  const countdownsRef = useRef(countdowns);
+  countdownsRef.current = countdowns;
+  const thoughtsRef = useRef(thoughts);
+  thoughtsRef.current = thoughts;
+  const driftLogsRef = useRef(driftLogs);
+  driftLogsRef.current = driftLogs;
+  const driftDaysRef = useRef(driftDays);
+  driftDaysRef.current = driftDays;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
 
   const load = useCallback(
     async (silent = false) => {
@@ -183,10 +207,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setExperiments(ex);
         setCountdowns(sortCountdowns(cd));
         setStatus('ready');
+        setSynced(true);
         setError(null);
       } catch (e) {
-        if (silent) toast.error(`Không làm mới được dữ liệu: ${errMsg(e)}`);
-        else {
+        if (silent) {
+          // Đang có dữ liệu đã lưu trên màn hình: giữ nguyên, chỉ báo nhẹ và không quá một lần mỗi phút.
+          if (Date.now() - lastLoadErrAt.current > 60_000) {
+            lastLoadErrAt.current = Date.now();
+            toast.error('Chưa làm mới được dữ liệu, đang hiển thị bản đã lưu. Sẽ thử lại khi bạn quay lại trang.');
+          }
+        } else {
           setError(errMsg(e));
           setStatus('error');
         }
@@ -195,9 +225,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
+  // Có bản chụp lần trước thì hiện ngay (không còn khung xám), rồi tải lại ngầm để lấy dữ liệu mới nhất.
   useEffect(() => {
-    void load();
-  }, [load]);
+    const snap = userId ? readSnapshot(userId) : null;
+    if (snap) {
+      const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+      setAllAreas(list<Area>(snap.allAreas));
+      setTasks(list<Task>(snap.tasks));
+      setProjects(list<Project>(snap.projects));
+      setEntries(list<TimeEntry>(snap.entries));
+      setGoals(list<WeeklyGoal>(snap.goals));
+      setFixedBlocks(list<FixedBlock>(snap.fixedBlocks));
+      setPlan(list<PlanBlock>(snap.plan));
+      setDayStates(list<DayState>(snap.dayStates));
+      setThoughts(list<Thought>(snap.thoughts));
+      setCountdowns(sortCountdowns(list<Countdown>(snap.countdowns)));
+      setPrefs(normalizePrefs(snap.prefs));
+      setDriftLogs(list<DriftLog>(snap.driftLogs));
+      setDriftDays(list<DriftDay>(snap.driftDays));
+      setUrges(list<Urge>(snap.urges));
+      setExperiments(list<Experiment>(snap.experiments));
+      setStatus('ready');
+    }
+    void load(snap !== null);
+  }, [load, userId]);
+
+  // Lưu bản chụp mới (gom các thay đổi liên tiếp) để lần mở sau hiện ngay.
+  useEffect(() => {
+    if (status !== 'ready' || !userId) return;
+    const id = window.setTimeout(() => {
+      writeSnapshot(userId, { allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates, thoughts, countdowns, prefs, driftLogs, driftDays, urges, experiments });
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, [status, userId, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates, thoughts, countdowns, prefs, driftLogs, driftDays, urges, experiments]);
 
   // Quay lại tab (hoặc mở từ thiết bị khác) thì làm mới âm thầm.
   useEffect(() => {
@@ -252,16 +312,30 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---- tasks
   const createTask = useCallback(
     async (input: TaskInput) => {
-      const row = await guard('Không thêm được việc', () => api.insertTask(input));
-      if (row) setTasks((prev) => [row, ...prev]);
+      // Lạc quan: việc hiện ngay với đúng id sẽ lưu; máy chủ trả về thì thay bằng bản thật, lỗi thì bỏ đi.
+      const id = newId();
+      const temp: Task = { ...input, id, status: 'TODO', created_at: new Date().toISOString(), completed_at: null };
+      setTasks((prev) => upsertFirst(prev, temp));
+      const row = await guard('Không thêm được việc', () => api.insertTask(input, id));
+      if (row) setTasks((prev) => upsertFirst(prev, row));
+      else setTasks((prev) => removeId(prev, id));
       return row;
     },
     [guard],
   );
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
   const patchTask = useCallback(
     async (id: string, patch: Parameters<typeof api.updateTask>[1], label: string) => {
+      // Cập nhật lạc quan: giao diện đổi ngay, máy chủ đồng bộ sau; lỗi thì hoàn lại như cũ.
+      const before = tasksRef.current.find((t) => t.id === id);
+      if (before) {
+        const doneNow = patch.status === undefined ? before.completed_at : patch.status === 'DONE' ? new Date().toISOString() : null;
+        setTasks((prev) => prev.map((t) => (t.id === id ? ({ ...t, ...patch, completed_at: doneNow } as Task) : t)));
+      }
       const row = await guard(label, () => api.updateTask(id, patch));
       if (row) setTasks((prev) => prev.map((t) => (t.id === row.id ? row : t)));
+      else if (before) setTasks((prev) => prev.map((t) => (t.id === id ? before : t)));
       return row !== null;
     },
     [guard],
@@ -277,17 +351,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
   const removeTask = useCallback(
     async (id: string) => {
-      const target = tasks.find((t) => t.id === id) ?? null;
+      const target = tasksRef.current.find((t) => t.id === id) ?? null;
+      const touched = new Set(entriesRef.current.filter((e) => e.task_id === id).map((e) => e.id));
+      // Lạc quan: việc biến mất ngay; lỗi thì đưa lại như cũ.
+      setTasks((prev) => removeId(prev, id));
+      if (touched.size > 0) setEntries((prev) => prev.map((e) => (touched.has(e.id) ? { ...e, task_id: null } : e)));
       const ok = await guard('Không xóa được việc', async () => {
         await api.deleteTask(id);
         return true;
       });
-      if (!ok) return null;
-      setTasks((prev) => prev.filter((t) => t.id !== id));
-      setEntries((prev) => prev.map((e) => (e.task_id === id ? { ...e, task_id: null } : e)));
+      if (!ok) {
+        if (target) setTasks((prev) => upsertFirst(prev, target));
+        if (touched.size > 0) setEntries((prev) => prev.map((e) => (touched.has(e.id) ? { ...e, task_id: id } : e)));
+        return null;
+      }
       return target;
     },
-    [guard, tasks],
+    [guard],
   );
 
   // ---- projects
@@ -396,10 +476,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const replacePlan = useCallback(
     async (fromDay: string, blocks: PlannedInput[]) => {
       const ws = weekStartISO(parseISODate(fromDay));
-      const we = addDays(ws, 6);
       // Việc có hạn được xếp tới 14 ngày, có thể sang tuần sau: xóa khối tự xếp cũ tới cùng mốc đó.
-      const to = addDays(fromDay, 13) > we ? addDays(fromDay, 13) : we;
-      const rows: PlanBlockInput[] = blocks.map((b) => ({
+      const to = planHorizonEnd(fromDay, ws);
+      const rows: (PlanBlockInput & { id: string })[] = blocks.map((b) => ({
+        id: newId(),
         day: b.day,
         start_min: b.start_min,
         end_min: b.end_min,
@@ -416,6 +496,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       } catch {
         /* localStorage bị chặn: coi như không có timer */
       }
+      // Lạc quan: lịch mới hiện ngay; nếu lưu lỗi thì tải lại để về đúng dữ liệu trên máy chủ.
+      setPlan((prev) => [...prev.filter((b) => !isAutoReplaceable(b, fromDay, to, keepId)), ...rows]);
       const inserted = await guard('Không lưu được kế hoạch tuần', async () => {
         await api.deleteAutoPlanBlocks(fromDay, to, keepId);
         return rows.length > 0 ? await api.insertPlanBlocks(rows) : [];
@@ -424,39 +506,42 @@ export function DataProvider({ children }: { children: ReactNode }) {
         void load(true);
         return false;
       }
-      setPlan((prev) => [
-        ...prev.filter(
-          (b) => b.id === keepId || !(b.source === 'auto' && !b.locked && b.status === 'planned' && b.day >= fromDay && b.day <= to),
-        ),
-        ...inserted,
-      ]);
+      setPlan((prev) => inserted.reduce<PlanBlock[]>((acc, row) => upsertLast(acc, row), prev));
       return true;
     },
     [guard, load],
   );
   const addPlanBlock = useCallback(
     async (input: PlanBlockInput) => {
-      const saved = await guard('Không thêm được khối học', () => api.insertPlanBlocks([input]));
-      if (saved) setPlan((prev) => mergeById(prev, saved));
+      const id = newId();
+      setPlan((prev) => upsertLast(prev, { ...input, id }));
+      const saved = await guard('Không thêm được khối học', () => api.insertPlanBlocks([{ ...input, id }]));
+      if (saved) setPlan((prev) => saved.reduce<PlanBlock[]>((acc, row) => upsertLast(acc, row), prev));
+      else setPlan((prev) => removeId(prev, id));
       return saved !== null;
     },
     [guard],
   );
   const editPlanBlock = useCallback(
     async (id: string, patch: Parameters<typeof api.updatePlanBlock>[1]) => {
+      const before = planRef.current.find((b) => b.id === id) ?? null;
+      if (before) setPlan((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
       const row = await guard('Không lưu được khối học', () => api.updatePlanBlock(id, patch));
-      if (row) setPlan((prev) => prev.map((b) => (b.id === row.id ? row : b)));
+      if (row) setPlan((prev) => upsertLast(prev, row));
+      else if (before) setPlan((prev) => prev.map((b) => (b.id === id ? before : b)));
       return row !== null;
     },
     [guard],
   );
   const removePlanBlock = useCallback(
     async (id: string) => {
+      const before = planRef.current.find((b) => b.id === id) ?? null;
+      setPlan((prev) => removeId(prev, id));
       const ok = await guard('Không xóa được khối học', async () => {
         await api.deletePlanBlock(id);
         return true;
       });
-      if (ok) setPlan((prev) => prev.filter((b) => b.id !== id));
+      if (!ok && before) setPlan((prev) => upsertLast(prev, before));
       return ok === true;
     },
     [guard],
@@ -465,20 +550,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---- day state
   const setDayState = useCallback(
     async (patch: Partial<Omit<DayState, 'day'>>, day: string = today) => {
-      const current = dayStates.find((d) => d.day === day) ?? {
-        day,
-        energy: null,
-        rest: false,
-        closed_at: null,
-        next_step: null,
-      };
-      const row = await guard('Không lưu được trạng thái ngày', () =>
-        api.upsertDayState(userId, { ...current, ...patch }),
-      );
-      if (row) setDayStates((prev) => [...prev.filter((d) => d.day !== row.day), row]);
+      const existing = dayStatesRef.current.find((d) => d.day === day) ?? null;
+      const next: DayState = { ...(existing ?? { day, energy: null, rest: false, closed_at: null, next_step: null }), ...patch };
+      const put = (r: DayState): void => setDayStates((prev) => [...prev.filter((d) => d.day !== r.day), r]);
+      put(next); // lạc quan
+      const row = await guard('Không lưu được trạng thái ngày', () => api.upsertDayState(userId, next));
+      if (row) put(row);
+      else if (existing) put(existing);
+      else setDayStates((prev) => prev.filter((d) => d.day !== day));
       return row !== null;
     },
-    [dayStates, today, guard, userId],
+    [today, guard, userId],
   );
 
   // ---- thoughts
@@ -486,19 +568,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (body: string) => {
       const text = body.trim();
       if (!text) return false;
-      const row = await guard('Không lưu được ý nghĩ', () => api.insertThought(text));
-      if (row) setThoughts((prev) => [row, ...prev]);
+      const id = newId();
+      setThoughts((prev) => upsertFirst(prev, { id, body: text, resolved: false, created_at: new Date().toISOString() }));
+      const row = await guard('Không lưu được ý nghĩ', () => api.insertThought(text, id));
+      if (row) setThoughts((prev) => upsertFirst(prev, row));
+      else setThoughts((prev) => removeId(prev, id));
       return row !== null;
     },
     [guard],
   );
   const resolveThought = useCallback(
     async (id: string) => {
+      const before = thoughtsRef.current.find((t) => t.id === id) ?? null;
+      setThoughts((prev) => removeId(prev, id));
       const ok = await guard('Không cập nhật được ý nghĩ', async () => {
         await api.resolveThought(id);
         return true;
       });
-      if (ok) setThoughts((prev) => prev.filter((t) => t.id !== id));
+      if (!ok && before) setThoughts((prev) => upsertFirst(prev, before));
       return ok === true;
     },
     [guard],
@@ -507,27 +594,36 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---- countdowns
   const createCountdown = useCallback(
     async (input: CountdownInput) => {
-      const row = await guard('Không lưu được mốc đếm ngược', () => api.insertCountdown(input));
-      if (row) setCountdowns((prev) => sortCountdowns([...prev, row]));
+      const id = newId();
+      const temp: Countdown = { ...input, id, done: false, created_at: new Date().toISOString() };
+      setCountdowns((prev) => sortCountdowns(upsertLast(prev, temp)));
+      const row = await guard('Không lưu được mốc đếm ngược', () => api.insertCountdown(input, id));
+      if (row) setCountdowns((prev) => sortCountdowns(upsertLast(prev, row)));
+      else setCountdowns((prev) => removeId(prev, id));
       return row;
     },
     [guard],
   );
   const editCountdown = useCallback(
     async (id: string, patch: Partial<CountdownInput> & { done?: boolean }) => {
+      const before = countdownsRef.current.find((c) => c.id === id) ?? null;
+      if (before) setCountdowns((prev) => sortCountdowns(prev.map((c) => (c.id === id ? { ...c, ...patch } : c))));
       const row = await guard('Không lưu được mốc đếm ngược', () => api.updateCountdown(id, patch));
-      if (row) setCountdowns((prev) => sortCountdowns(prev.map((c) => (c.id === row.id ? row : c))));
+      if (row) setCountdowns((prev) => sortCountdowns(upsertLast(prev, row)));
+      else if (before) setCountdowns((prev) => sortCountdowns(prev.map((c) => (c.id === id ? before : c))));
       return row;
     },
     [guard],
   );
   const removeCountdown = useCallback(
     async (id: string) => {
+      const before = countdownsRef.current.find((c) => c.id === id) ?? null;
+      setCountdowns((prev) => removeId(prev, id));
       const ok = await guard('Không xóa được mốc đếm ngược', async () => {
         await api.deleteCountdown(id);
         return true;
       });
-      if (ok) setCountdowns((prev) => prev.filter((c) => c.id !== id));
+      if (!ok && before) setCountdowns((prev) => sortCountdowns(upsertLast(prev, before)));
       return ok === true;
     },
     [guard],
@@ -536,43 +632,54 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---- prefs
   const savePrefs = useCallback(
     async (patch: Partial<Prefs>) => {
-      const next = normalizePrefs({ ...prefs, ...patch });
+      const before = prefsRef.current;
+      const next = normalizePrefs({ ...before, ...patch });
+      setPrefs(next); // lạc quan
       const ok = await guard('Không lưu được thiết lập', async () => {
         await api.upsertPrefs(userId, next);
         return true;
       });
-      if (ok) setPrefs(next);
+      if (!ok) setPrefs(before);
       return ok === true;
     },
-    [guard, prefs, userId],
+    [guard, userId],
   );
 
   // ---- lướt vô thức
   const addDrift = useCallback(
     async (input: DriftLogInput) => {
-      const row = await guard('Không lưu được lần lướt', () => api.insertDriftLog(input));
-      if (row) setDriftLogs((prev) => [row, ...prev]);
+      const id = newId();
+      setDriftLogs((prev) => upsertFirst(prev, { ...input, id }));
+      const row = await guard('Không lưu được lần lướt', () => api.insertDriftLog(input, id));
+      if (row) setDriftLogs((prev) => upsertFirst(prev, row));
+      else setDriftLogs((prev) => removeId(prev, id));
       return row;
     },
     [guard],
   );
   const removeDrift = useCallback(
     async (id: string) => {
+      const before = driftLogsRef.current.find((l) => l.id === id) ?? null;
+      setDriftLogs((prev) => removeId(prev, id));
       const ok = await guard('Không xóa được lần lướt', async () => {
         await api.deleteDriftLog(id);
         return true;
       });
-      if (ok) setDriftLogs((prev) => prev.filter((l) => l.id !== id));
+      if (!ok && before) setDriftLogs((prev) => upsertFirst(prev, before));
       return ok === true;
     },
     [guard],
   );
   const saveDriftDay = useCallback(
     async (day: string, minutes: number, pickups: number | null) => {
-      const row = await guard('Không lưu được số liệu điện thoại', () =>
-        api.upsertDriftDay(userId, { day, minutes: Math.min(1440, Math.max(0, Math.round(minutes))), pickups }),
-      );
-      if (row) setDriftDays((prev) => [...prev.filter((d) => d.day !== row.day), row]);
+      const next: DriftDay = { day, minutes: Math.min(1440, Math.max(0, Math.round(minutes))), pickups };
+      const before = driftDaysRef.current.find((d) => d.day === day) ?? null;
+      const put = (r: DriftDay): void => setDriftDays((prev) => [...prev.filter((d) => d.day !== r.day), r]);
+      put(next); // lạc quan
+      const row = await guard('Không lưu được số liệu điện thoại', () => api.upsertDriftDay(userId, next));
+      if (row) put(row);
+      else if (before) put(before);
+      else setDriftDays((prev) => prev.filter((d) => d.day !== day));
       return row !== null;
     },
     [guard, userId],
@@ -612,7 +719,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DataValue>(
     () => ({
-      status, error, reload: () => load(false), userId,
+      status, synced, error, reload: () => load(false), userId,
       areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates, restDays, thoughts, countdowns, prefs,
       today, weekStart, driftLogs, driftDays, urges, experiments,
       createAreas, editArea, createTask, editTask, setTaskDone, removeTask,
@@ -622,7 +729,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addDrift, removeDrift, saveDriftDay, addUrge, startExperiment, finishExperiment, deleteAccount,
     }),
     [
-      status, error, load, userId, areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates,
+      status, synced, error, load, userId, areas, allAreas, tasks, projects, entries, goals, fixedBlocks, plan, dayStates,
       restDays, thoughts, countdowns, prefs, today, weekStart, createAreas, editArea, createTask, editTask, setTaskDone,
       removeTask, createProject, editProject, removeProject, addEntry, removeEntry, saveGoals, addFixedBlocks,
       removeFixedBlock, loadPlanRange, replacePlan, addPlanBlock, editPlanBlock, removePlanBlock, setDayState,

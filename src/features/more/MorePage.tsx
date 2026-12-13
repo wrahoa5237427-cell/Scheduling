@@ -7,7 +7,7 @@ const LINKS = [
   { to: '/countdown', label: 'Đếm ngược', icon: IconHourglass },
   { to: '/progress', label: 'Tiến độ', icon: IconChart },
   { to: '/projects', label: 'Dự án', icon: IconFolder },
-  { to: '/environment', label: 'Dọn môi trường', icon: IconPhone },
+  { to: '/detox', label: 'Trại cai nghiện', icon: IconPhone },
   { to: '/settings', label: 'Cài đặt', icon: IconSliders },
 ];
 

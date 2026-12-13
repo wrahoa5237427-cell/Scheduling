@@ -31,8 +31,8 @@ export const ENV_ITEMS: readonly EnvItem[] = [
   {
     id: 'gate',
     title: 'Dừng vài giây trước khi mở ứng dụng hay lướt',
-    why: 'Một thử nghiệm ngoài đời thật với 280 người trong 6 tuần cho thấy khoảng chờ ngắn kèm câu hỏi "mở để làm gì" làm người ta mở ứng dụng mục tiêu ít đi. Đó là nghiên cứu về một ứng dụng khác. Trang Khoan đã của web chưa được kiểm chứng riêng, và có nghiên cứu ghi nhận mức dùng có thể tăng lại nhanh khi tạm ngưng. Vì vậy hãy thử trên chính bạn.',
-    evidence: 'fair',
+    why: 'Một thử nghiệm ngoài đời thật với 280 người trong 6 tuần cho thấy khoảng chờ ngắn trước khi mở ứng dụng, kèm lựa chọn bỏ qua ngay, làm số lần mở thật giảm 57%. Riêng lời nhắc bắt suy nghĩ thì không thấy tác dụng, và phần thực địa không có nhóm đối chứng ngẫu nhiên. Đó là nghiên cứu về một ứng dụng khác. Trang Khoan đã của web chưa được kiểm chứng riêng, và có nghiên cứu ghi nhận mức dùng có thể tăng lại nhanh khi tạm ngưng. Vì vậy hãy thử trên chính bạn.',
+    evidence: 'moderate',
     metric: 'unplanned_min',
     ios: [
       'Mở Phím tắt (Shortcuts), chọn Tự động hóa, rồi Tạo tự động hóa cá nhân và chọn Ứng dụng.',
@@ -94,8 +94,8 @@ export const ENV_ITEMS: readonly EnvItem[] = [
   {
     id: 'time_limit',
     title: 'Hẹn giờ cho 1 đến 2 ứng dụng hay lướt nhất',
-    why: 'Trong một thử nghiệm 112 người, tự đặt giới hạn thời gian giúp giảm ít hơn và chậm hơn so với đổi sang đen trắng. Vẫn đáng thử với đúng 1 đến 2 ứng dụng gây mất thời gian nhất.',
-    evidence: 'moderate',
+    why: 'Trong một thử nghiệm 112 người, tự đặt giới hạn thời gian giúp giảm ít hơn và chậm hơn so với đổi sang đen trắng. Bốn thí nghiệm năm 2026 (873 người trẻ) thấy bảo người ta giữ mạng xã hội dưới 30 hoặc 60 phút mỗi ngày không cải thiện tinh thần, vì khoảng 95% không giữ nổi mốc đó. Các tác giả gợi ý giảm theo tỷ lệ 10 đến 20% so với mức đang dùng, cách này chưa được thử. Nếu thử, hãy hẹn giờ cho 1 đến 2 ứng dụng gây mất thời gian nhất, đặt mốc cao hơn mức bạn đang dùng một chút rồi hạ dần.',
+    evidence: 'mixed',
     metric: 'device_min',
     ios: ['Cài đặt, Thời gian sử dụng, Giới hạn ứng dụng, thêm giới hạn cho ứng dụng bạn chọn.'],
     android: ['Cài đặt, Digital Wellbeing, Bộ hẹn giờ ứng dụng.'],

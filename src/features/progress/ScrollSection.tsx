@@ -65,7 +65,7 @@ export function ScrollSection() {
     <section className="section" aria-labelledby="scroll-title">
       <div className="section-head">
         <h2 id="scroll-title">Lướt và tập trung</h2>
-        <Link to="/environment" className="muted">Dọn môi trường</Link>
+        <Link to="/detox" className="muted">Trại cai nghiện</Link>
       </div>
 
       {streak.state === 'running' && (

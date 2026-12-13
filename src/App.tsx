@@ -21,6 +21,7 @@ const ProjectsPage = lazy(() => import('./features/projects/ProjectsPage').then(
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const PausePage = lazy(() => import('./features/pause/PausePage').then((m) => ({ default: m.PausePage })));
 const EnvironmentPage = lazy(() => import('./features/environment/EnvironmentPage').then((m) => ({ default: m.EnvironmentPage })));
+const DetoxPage = lazy(() => import('./features/detox/DetoxPage').then((m) => ({ default: m.DetoxPage })));
 const SetupPage = lazy(() => import('./features/onboarding/SetupPage').then((m) => ({ default: m.SetupPage })));
 const CountdownPage = lazy(() => import('./features/countdown/CountdownPage').then((m) => ({ default: m.CountdownPage })));
 const ResetPasswordPage = lazy(() => import('./features/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
@@ -131,6 +132,7 @@ export default function App() {
                 <Route path="countdown" element={<CountdownPage />} />
                 <Route path="progress" element={<ProgressPage />} />
                 <Route path="projects" element={<ProjectsPage />} />
+                <Route path="detox" element={<DetoxPage />} />
                 <Route path="environment" element={<EnvironmentPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="more" element={<MorePage />} />

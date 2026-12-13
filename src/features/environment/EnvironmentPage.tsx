@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
 import { useData } from '../../data/DataProvider';
 import { BASELINE_DAYS, EXPERIMENT_DAYS, planExperimentStart } from '../../engine/experiments';
@@ -38,6 +39,16 @@ export function EnvironmentPage() {
   const recent = experiments.filter((e) => e.status !== 'running').slice(0, 4);
   const done = new Set(prefs.env_done);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const { hash } = useLocation();
+
+  // Liên kết dạng /environment#gate: cuộn tới mục đó và mở sẵn phần Cách làm.
+  useEffect(() => {
+    if (!hash) return;
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.querySelector('details')?.setAttribute('open', '');
+  }, [hash]);
 
   async function toggleDone(id: string) {
     await savePrefs({ env_done: done.has(id) ? prefs.env_done.filter((x) => x !== id) : [...prefs.env_done, id] });
@@ -61,7 +72,10 @@ export function EnvironmentPage() {
       <header className="page-head">
         <h1>Dọn môi trường</h1>
         <p className="muted">
-          Thử từng thay đổi nhỏ rồi xem số liệu của chính bạn. Bằng chứng chung khác nhau từng việc, nên web không khẳng định mẹo nào đúng với bạn.
+          Thư viện hướng dẫn từng thay đổi cho iPhone và Android, kèm thử nghiệm 14 ngày để tự đo. Bằng chứng chung khác nhau từng việc, nên web không khẳng định mẹo nào đúng với bạn.
+        </p>
+        <p className="hint">
+          Muốn đi theo từng bước có thứ tự? Dùng <Link to="/detox">Trại cai nghiện</Link>: chương trình 4 cấp dùng lại các hướng dẫn này.
         </p>
       </header>
 

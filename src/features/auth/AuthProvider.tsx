@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
+import { clearSnapshots } from '../../data/snapshot';
 
 interface AuthValue {
   session: Session | null;
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (!next) clearSnapshots(); // đăng xuất hoặc xóa tài khoản: không để lại dữ liệu trong trình duyệt
       setSession(next);
       setLoading(false);
     });

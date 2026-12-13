@@ -1375,3 +1375,148 @@ body[data-focus-mode] .page {
   display: inline-block;
   width: 18px;
 }
+
+/* ---------- Trại cai nghiện ---------- */
+.dtx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+.dtx-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 var(--s-2);
+}
+.dtx-dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.dtx-dot[data-state='done'] {
+  border-color: var(--ok-solid);
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+.dtx-dot[data-state='today'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 500;
+}
+.dtx-dot[data-state='missed'] {
+  background: var(--surface-2);
+}
+.dtx-dot[data-state='before'] {
+  border-style: dashed;
+  opacity: 0.45;
+}
+.dtx-banner {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+.dtx-banner[data-action='back'] {
+  border-left-color: var(--warn-solid);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.dtx-banner[data-action='hold'],
+.dtx-banner[data-action='need_data'] {
+  border-left-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.dtx-task {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+.dtx-task:first-of-type {
+  border-top: 0;
+}
+.dtx-ev-strong {
+  border-color: var(--ok-solid);
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+.dtx-ev-medium {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+.dtx-ev-indirect {
+  border-color: var(--warn-solid);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.dtx-ev-unclear {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.dtx-why,
+.dtx-about,
+.dtx-support,
+.dtx-more {
+  margin-top: var(--s-3);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.dtx-why > summary,
+.dtx-about > summary,
+.dtx-support > summary,
+.dtx-more > summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.dtx-why-body {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.dtx-sources {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: 1.1em;
+}
+.dtx-sources a {
+  overflow-wrap: anywhere;
+}
+.dtx-legend {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding-left: 1.1em;
+}
+.dtx-questions {
+  display: grid;
+  gap: var(--s-4);
+}
+.dtx-q {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dtx-q legend {
+  padding: 0;
+  margin-bottom: var(--s-2);
+  font-weight: 500;
+}
