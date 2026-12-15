@@ -1,5 +1,6 @@
-import type { PlanBlock } from '../types.ts';
+import type { PlanBlock, TimeEntry } from '../types.ts';
 import { addDays } from '../lib/dates.ts';
+import { COVER_RATIO, coveredMinutes } from './blocks.ts';
 
 /**
  * Khối "quá giờ mà chưa làm": còn `planned`, nằm trong hôm nay, giờ kết thúc không sau bây giờ.
@@ -37,4 +38,25 @@ export function discountMissed(
 ): PlanBlock[] {
   if (nowMin === undefined) return [...keep];
   return keep.map((b) => (isMissed(b, today, nowMin, runningId) ? { ...b, status: 'skipped' as const } : b));
+}
+
+/**
+ * Khối hôm nay còn ghi `planned` nhưng các phiên học đã phủ đủ (học tự do đúng giờ, không bấm bắt đầu từ khối). Giao diện đã coi
+ * nó là xong (`blockStates`), nên khi tính cũng phải coi là xong; nếu không nó bị tính là khối bỏ sót và bị xóa khi xếp lại lịch.
+ * Trả về bản kế hoạch đã chỉnh và danh sách khối cần lưu `status: 'done'`. Không sửa dữ liệu gốc.
+ */
+export function settleCovered(
+  plan: readonly PlanBlock[],
+  entries: readonly TimeEntry[],
+  today: string,
+): { plan: PlanBlock[]; settledIds: string[] } {
+  const settledIds: string[] = [];
+  const out = plan.map((b) => {
+    if (b.status !== 'planned' || b.day !== today) return b;
+    const dur = b.end_min - b.start_min;
+    if (dur <= 0 || coveredMinutes(b, entries as TimeEntry[]) < dur * COVER_RATIO) return b;
+    settledIds.push(b.id);
+    return { ...b, status: 'done' as const };
+  });
+  return { plan: out, settledIds };
 }

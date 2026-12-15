@@ -192,6 +192,8 @@ export const LEVEL_NAME: Record<DetoxLevel, string> = {
   4: 'Nghỉ hẳn có kế hoạch',
 };
 
+export const LEVEL_SHORT: Record<DetoxLevel, string> = { 1: 'Dọn nhẹ', 2: 'Ma sát', 3: 'Cắt nguồn', 4: 'Nghỉ hẳn' };
+
 export const LEVEL_BLURB: Record<DetoxLevel, string> = {
   1: 'Không phải bỏ app nào. Chỉ chỉnh lại thông báo, giấc ngủ và vài giây chờ.',
   2: 'Làm việc mở app lướt trở nên hơi mất công, để tay bớt tự động.',

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { IconPhone } from '../../components/icons';
 import { useToast } from '../../components/Toast';
 import { useData } from '../../data/DataProvider';
 import { addDays } from '../../lib/dates';
@@ -9,6 +10,7 @@ import {
 } from '../../engine/detoxCatalog';
 import type { DetoxLevel, DetoxProgram, DetoxTier } from '../../types';
 import { AboutBox, SupportBox } from './DetoxInfo';
+import { LevelStepper } from './LevelStepper';
 import { TaskCard } from './TaskCard';
 import { useDetox } from './useDetox';
 
@@ -41,7 +43,7 @@ function Onboarding({ dx }: { dx: Dx }) {
   }
 
   return (
-    <section className="section" aria-labelledby="dtx-start">
+    <section className="section dtx-card" aria-labelledby="dtx-start">
       <div className="section-head"><h2 id="dtx-start">Bắt đầu</h2></div>
       <p className="muted">
         Chương trình có 4 cấp, đi từ việc dễ nhất. Bạn luôn giữ Zalo, Messenger và YouTube xem video dài. Chỉ khi một cấp ổn, bạn mới sang cấp tiếp, và bạn tự quyết định việc đó.
@@ -139,7 +141,7 @@ function CheckIn({ dx }: { dx: Dx }) {
   }
 
   return (
-    <section className="section" aria-labelledby="dtx-checkin">
+    <section className="section dtx-card" aria-labelledby="dtx-checkin">
       <div className="section-head"><h2 id="dtx-checkin">Check-in hôm nay</h2></div>
       <div className="field">
         <span className="label">Hôm nay muốn mở điện thoại để lướt mạnh đến mức nào?</span>
@@ -223,12 +225,16 @@ function Dashboard({ dx, program }: { dx: Dx; program: DetoxProgram }) {
 
   return (
     <>
-      <section className="section" aria-labelledby="dtx-level">
+      <section className="section dtx-hero" aria-labelledby="dtx-level">
         <div className="dtx-head">
-          <h2 id="dtx-level">Cấp {program.level}: {LEVEL_NAME[program.level]}</h2>
+          <div className="dtx-title">
+            <span className="dtx-today-ico" aria-hidden="true"><IconPhone size={20} /></span>
+            <h2 id="dtx-level">Cấp {program.level}: {LEVEL_NAME[program.level]}</h2>
+          </div>
           <span className="pill">{info.label}</span>
         </div>
         <p className="muted">{LEVEL_BLURB[program.level]}</p>
+        <LevelStepper level={program.level} max={info.maxLevel} />
         <div className="dtx-strip" role="img" aria-label="7 ngày gần nhất: ngày tròn đã đạt việc bắt buộc">
           {strip.map((s) => (
             <span key={s.day} className="dtx-dot" data-state={s.state} title={`${dm(s.day)}: ${s.state === 'done' ? 'đã đạt' : s.state === 'today' ? 'hôm nay' : s.state === 'missed' ? 'chưa đạt' : 'trước khi vào cấp này'}`}>
@@ -237,7 +243,10 @@ function Dashboard({ dx, program }: { dx: Dx; program: DetoxProgram }) {
           ))}
         </div>
         <p className="hint">
-          Ở cấp này {ev.stats.eligibleDays} ngày gần đây, đạt {ev.stats.doneDays}. Cần ít nhất {info.minDaysAtLevel} ngày ở cấp và 5 ngày đạt để xét sang cấp.
+          {ev.stats.eligibleDays === 0
+            ? 'Hôm nay là ngày đầu của cấp này. '
+            : `Ở cấp này ${ev.stats.eligibleDays} ngày gần đây, đạt ${ev.stats.doneDays}. `}
+          Cần ít nhất {info.minDaysAtLevel} ngày ở cấp và 5 ngày đạt để xét sang cấp.
           {ev.stats.medianMin !== null && ev.stats.baselineMin !== null
             ? ` Số phút điện thoại: trung vị ${ev.stats.medianMin} phút mỗi ngày so với ${ev.stats.baselineMin} lúc bắt đầu${ev.stats.reductionPct === null ? '' : ev.stats.reductionPct >= 0 ? ` (giảm ${ev.stats.reductionPct}%)` : ` (tăng ${-ev.stats.reductionPct}%)`}.`
             : ev.stats.baselineMin === null
@@ -262,10 +271,13 @@ function Dashboard({ dx, program }: { dx: Dx; program: DetoxProgram }) {
         )}
       </section>
 
-      <section className="section" aria-labelledby="dtx-today">
+      <section className="section dtx-card" aria-labelledby="dtx-today">
         <div className="section-head">
           <h2 id="dtx-today">Việc của cấp này</h2>
           <span className="hint">{todayDone}/{required.length} việc bắt buộc hôm nay</span>
+        </div>
+        <div className="dtx-bar" role="progressbar" aria-valuemin={0} aria-valuemax={required.length} aria-valuenow={todayDone} aria-label="Việc bắt buộc hôm nay">
+          <span style={{ width: `${required.length === 0 ? 0 : Math.round((todayDone / required.length) * 100)}%` }} />
         </div>
         {required.map((t) => (
           <TaskCard key={t.id} task={t} done={taskDoneOn(t, today, ctx)} onToggle={() => void dx.toggleTask(t.id)} />
@@ -294,7 +306,7 @@ function Dashboard({ dx, program }: { dx: Dx; program: DetoxProgram }) {
 
       <CheckIn dx={dx} />
 
-      <section className="section" aria-labelledby="dtx-manage">
+      <section className="section dtx-card" aria-labelledby="dtx-manage">
         <div className="section-head"><h2 id="dtx-manage">Đổi cấp hoặc dừng</h2></div>
         <div className="choice-grid" role="group" aria-label="Đổi cấp">
           {LEVELS.map((l) => (
@@ -319,7 +331,7 @@ function Dashboard({ dx, program }: { dx: Dx; program: DetoxProgram }) {
 export function DetoxPage() {
   const dx = useDetox();
   return (
-    <div className="page page-narrow">
+    <div className="page page-narrow dtx-page">
       <header className="page-head">
         <h1>Trại cai nghiện</h1>
         <p className="muted">

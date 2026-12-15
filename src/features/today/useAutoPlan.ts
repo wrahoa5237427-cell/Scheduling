@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { useData } from '../../data/DataProvider';
 import { decideAutoPlan, planSignature } from '../../engine/autoplan';
+import { settleCovered } from '../../engine/missed';
 import { minutesOfDay } from '../../engine/time';
 import { effectiveTargets } from '../../lib/stats';
 import { useNow } from '../../lib/useNow';
@@ -22,7 +23,7 @@ const SAME_STAMP_MS = 60_000; // cùng một tình huống thì không xếp l�
  * Tắt được ở Cài đặt, mục Giờ sinh hoạt.
  */
 export function useAutoPlan(): void {
-  const { prefs, today, weekStart, plan, restDays, replacePlan, tasks, goals, areas, fixedBlocks, synced, userId } = useData();
+  const { prefs, today, weekStart, plan, entries, restDays, replacePlan, tasks, goals, areas, fixedBlocks, synced, userId } = useData();
   const { timer } = useTimer();
   const runningId = timer?.plan_block_id ?? null;
   const preview = usePlanPreview(weekStart);
@@ -33,6 +34,8 @@ export function useAutoPlan(): void {
   const lastTry = useRef<{ stamp: string; at: number } | null>(null);
   const [retry, setRetry] = useState(0);
   const storeKey = `${SIG_KEY}:${userId}`;
+  // Khối đã được học phủ đủ không phải khối bỏ sót.
+  const settledPlan = useMemo(() => settleCovered(plan, entries, today).plan, [plan, entries, today]);
 
   // Dấu vân tay của mọi thứ làm thay đổi kết quả xếp lịch (trừ chính các khối đã xếp, để không tự gọi nhau mãi).
   const sig = useMemo(
@@ -51,7 +54,7 @@ export function useAutoPlan(): void {
       } catch {
         /* localStorage bị chặn: coi như chưa từng xếp */
       }
-      const d = decideAutoPlan({ sig, last, plan, today, weekStart, nowMin, runningId });
+      const d = decideAutoPlan({ sig, last, plan: settledPlan, today, weekStart, nowMin, runningId });
       if (!d.run) return;
       const remember = (): void => {
         try {
@@ -84,5 +87,5 @@ export function useAutoPlan(): void {
         });
     }, 900); // gom nhiều thay đổi liên tiếp thành một lần xếp
     return () => window.clearTimeout(timer900);
-  }, [prefs.auto_plan, synced, sig, plan, today, weekStart, nowMin, runningId, preview, replacePlan, toast, storeKey, retry]);
+  }, [prefs.auto_plan, synced, sig, settledPlan, today, weekStart, nowMin, runningId, preview, replacePlan, toast, storeKey, retry]);
 }

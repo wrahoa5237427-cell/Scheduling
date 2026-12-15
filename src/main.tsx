@@ -1,3 +1,4 @@
+import { reloadOnce } from './lib/chunkReload';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -25,3 +26,9 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+// Bản cũ đang mở sau khi deploy: file trang mới không còn, nên tải lại một lần thay vì hiện màn hình lỗi.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  reloadOnce();
+});

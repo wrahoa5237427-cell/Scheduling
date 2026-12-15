@@ -1,3 +1,4 @@
+import { isChunkError, reloadOnce } from '../lib/chunkReload';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { reportError } from '../lib/errorReport';
 
@@ -14,6 +15,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    // Bản cũ đang mở sau khi deploy: tải lại một lần thay vì bắt người dùng bấm.
+    if (isChunkError(error) && reloadOnce()) return;
     void reportError(error, info.componentStack ?? undefined);
   }
 

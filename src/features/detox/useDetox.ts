@@ -11,6 +11,30 @@ export type DetoxStatus = 'loading' | 'ready' | 'unavailable' | 'error';
 
 const HISTORY_DAYS = 120;
 
+// Bản chụp nằm cùng tiền tố với bản chụp dữ liệu chính (lichhoc:snap:) nên bị xóa khi đăng xuất.
+const cacheKey = (userId: string): string => `lichhoc:snap:detox:${userId}`;
+interface Cache {
+  program: DetoxProgram | null;
+  days: DetoxDay[];
+}
+function readCache(userId: string): Cache | null {
+  try {
+    const raw = localStorage.getItem(cacheKey(userId));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<Cache>;
+    return Array.isArray(v.days) ? { program: v.program ?? null, days: v.days } : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(userId: string, c: Cache): void {
+    try {
+      localStorage.setItem(cacheKey(userId), JSON.stringify(c));
+    } catch {
+      /* bỏ qua */
+    }
+}
+
 /** Bảng chưa được tạo (migration chưa chạy). Không phải lỗi mạng nên không báo lỗi đỏ. */
 export function isMissingTable(message: string): boolean {
   return /detox_(programs|days)/i.test(message) && /(does not exist|schema cache|could not find the table|relation)/i.test(message);
@@ -29,14 +53,18 @@ function putDay(list: readonly DetoxDay[], row: DetoxDay): DetoxDay[] {
 export function useDetox() {
   const { userId, today, urges } = useData();
   const toast = useToast();
-  const [status, setStatus] = useState<DetoxStatus>('loading');
+  const [status, setStatus] = useState<DetoxStatus>(() => (readCache(userId) ? 'ready' : 'loading'));
   const [error, setError] = useState<string | null>(null);
-  const [program, setProgram] = useState<DetoxProgram | null>(null);
-  const [days, setDays] = useState<DetoxDay[]>([]);
+  const [program, setProgram] = useState<DetoxProgram | null>(() => readCache(userId)?.program ?? null);
+  const [days, setDays] = useState<DetoxDay[]>(() => readCache(userId)?.days ?? []);
   const programRef = useRef(program);
   programRef.current = program;
   const daysRef = useRef(days);
   daysRef.current = days;
+
+  useEffect(() => {
+    if (status === 'ready') writeCache(userId, { program, days: days.slice(0, HISTORY_DAYS) });
+  }, [status, program, days, userId]);
 
   const urgeDays = useMemo(() => new Set(urges.map((u) => u.day)), [urges]);
   const urgeDaysRef = useRef(urgeDays);

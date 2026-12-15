@@ -19,7 +19,7 @@ export function SourceList({ ids }: { ids: readonly string[] }) {
         return (
           <li key={id}>
             <a href={s.url} target="_blank" rel="noopener noreferrer">{s.cite}</a>
-            <span className="muted"> {s.finding}</span>
+            <span className="muted dtx-finding">{s.finding}</span>
           </li>
         );
       })}

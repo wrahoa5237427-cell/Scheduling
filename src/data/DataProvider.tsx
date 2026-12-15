@@ -3,7 +3,7 @@ import {
 } from 'react';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../features/auth/AuthProvider';
-import { isAutoReplaceable, planHorizonEnd } from '../engine/missed';
+import { isAutoReplaceable, planHorizonEnd, settleCovered } from '../engine/missed';
 import { addDays, parseISODate, todayISO, weekStartISO } from '../lib/dates';
 import { newId, removeId, upsertFirst, upsertLast } from '../lib/optimistic';
 import { DEFAULT_PREFS, normalizePrefs } from '../lib/prefs';
@@ -497,8 +497,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
         /* localStorage bị chặn: coi như không có timer */
       }
       // Lạc quan: lịch mới hiện ngay; nếu lưu lỗi thì tải lại để về đúng dữ liệu trên máy chủ.
-      setPlan((prev) => [...prev.filter((b) => !isAutoReplaceable(b, fromDay, to, keepId)), ...rows]);
+      // Khối đã được học phủ đủ nhưng còn ghi "chưa làm": lưu là đã xong TRƯỚC, nếu không việc xóa khối tự xếp sẽ xóa luôn chúng.
+      const { settledIds } = settleCovered(planRef.current, entriesRef.current, todayISO());
+      const settledSet = new Set(settledIds);
+      setPlan((prev) => [
+        ...prev.map((b) => (settledSet.has(b.id) ? { ...b, status: 'done' as const } : b)).filter((b) => !isAutoReplaceable(b, fromDay, to, keepId)),
+        ...rows,
+      ]);
       const inserted = await guard('Không lưu được kế hoạch tuần', async () => {
+        await Promise.all(settledIds.map((id) => api.updatePlanBlock(id, { status: 'done' })));
         await api.deleteAutoPlanBlocks(fromDay, to, keepId);
         return rows.length > 0 ? await api.insertPlanBlocks(rows) : [];
       });

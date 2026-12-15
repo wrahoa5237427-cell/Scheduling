@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 import { DetoxPage } from '../src/features/detox/DetoxPage';
+import { DetoxSlot } from '../src/features/detox/DetoxSlot';
+import { DetoxTodayCard } from '../src/features/detox/DetoxTodayCard';
 import { store } from './store';
 
 const root = document.getElementById('root') as HTMLElement;
@@ -20,6 +22,7 @@ async function mount() {
 }
 
 // ---- A. bảng chưa tồn tại
+window.localStorage.clear();
 store.failWith = 'Could not find the table \'public.detox_programs\' in the schema cache';
 await mount();
 check('A: báo cần chạy migration, không văng lỗi', text().includes('cần thêm hai bảng') && text().includes('20261204000000_detox.sql'), text().slice(0, 200));
@@ -27,6 +30,7 @@ check('A: tên trang và phần giải thích vẫn hiện', text().includes('Tr
 root.innerHTML = '';
 
 // ---- B. người dùng mới: bắt đầu chương trình
+window.localStorage.clear();
 store.failWith = null;
 await mount();
 check('B: hiện màn Bắt đầu với 5 câu hỏi', text().includes('5 câu tự đánh giá') && root.querySelectorAll('fieldset').length === 5);
@@ -77,6 +81,7 @@ await flush();
 check('E: dừng chương trình xóa dòng chương trình và quay lại màn Bắt đầu', store.program === null && text().includes('5 câu tự đánh giá'));
 
 // ---- F. lỗi lưu thì hoàn lại và báo lỗi
+window.localStorage.clear();
 store.program = { tier: 'moderate', level: 1, level_since: '2026-12-01', started_on: '2026-12-01', baseline_min: 300 };
 store.days = [];
 root.innerHTML = '';
@@ -86,6 +91,38 @@ store.failWith = 'network down';
 await click(boxes()[0]);
 await flush();
 check('F: lưu lỗi thì ô được hoàn lại và có thông báo lỗi', boxes()[0].checked === false && store.toasts.some((t) => t.startsWith('error:Không lưu được việc đã làm')), store.toasts.join(' | '));
+
+// ---- G. thẻ ở trang Hôm nay: chưa tham gia thì mời nhẹ, bấm Để sau thì ẩn
+store.failWith = null; store.program = null; store.days = []; store.calls = []; store.urges = [];
+window.localStorage.clear();
+const mountCard = async (el: JSX.Element) => { root.innerHTML = ''; await act(async () => { createRoot(root).render(<MemoryRouter>{el}</MemoryRouter>); }); await flush(); };
+await mountCard(<DetoxTodayCard />);
+check('G: người chưa tham gia thấy lời mời ngắn', text().includes('5 câu hỏi') && !!byText('Để sau'), text().slice(0, 160));
+await click(byText('Để sau'));
+check('G: bấm Để sau thì thẻ ẩn và nhớ 14 ngày', text() === '' && window.localStorage.getItem('lichhoc:detox-invite') !== null, text());
+await mountCard(<DetoxTodayCard />);
+check('G: mở lại vẫn ẩn', text() === '', text());
+
+// ---- H. thẻ có chương trình: tích việc ngay tại thẻ, việc Khoan đã tự tính
+store.program = { tier: 'moderate', level: 1, level_since: '2026-12-01', started_on: '2026-12-01', baseline_min: 300 };
+store.days = []; store.calls = [];
+store.urges = [{ id: 'u', day: '2026-12-12' } as never];
+window.localStorage.clear();
+await mountCard(<DetoxTodayCard />);
+const cardBoxes = () => Array.from(root.querySelectorAll('.dtx-today input[type=checkbox]')) as HTMLInputElement[];
+check('H: thẻ hiện cấp, thanh 4 cấp và 4 việc bắt buộc', text().includes('Cấp 1: Dọn nhẹ') && root.querySelectorAll('.dtx-step').length === 4 && cardBoxes().length === 4, String(cardBoxes().length));
+check('H: việc Khoan đã đã tự tính và bị khóa, hôm nay 1/4', cardBoxes()[2].checked === true && cardBoxes()[2].disabled === true && text().includes('1/4 hôm nay'), text().slice(0, 300));
+await click(cardBoxes()[0]);
+await flush();
+check('H: tích tại thẻ thì lưu ngay và đếm lên 2/4', store.calls.includes('day:2026-12-12:notif_batch:-') && text().includes('2/4 hôm nay'), store.calls.join(' | '));
+check('H: lần sau mở có sẵn bản chụp trong máy', window.localStorage.getItem('lichhoc:snap:detox:u1') !== null);
+
+// ---- I. vùng chừa chỗ: đã từng có chương trình thì có khung giữ chỗ trong lúc thẻ tải
+root.innerHTML = '';
+await act(async () => { createRoot(root).render(<MemoryRouter><DetoxSlot /></MemoryRouter>); });
+check('I: có khung giữ chỗ khi thẻ đang tải', !!root.querySelector('.dtx-today-ph') || !!root.querySelector('.dtx-today'));
+await flush(); await flush();
+check('I: thẻ thật thay khung giữ chỗ', !root.querySelector('.dtx-today-ph') && text().includes('Trại cai nghiện'), text().slice(0, 120));
 
 console.log(failures === 0 ? '\nTẤT CẢ ĐẠT' : `\n${failures} KIỂM TRA THẤT BẠI`);
 process.exit(failures === 0 ? 0 : 1);

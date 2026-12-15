@@ -1,3 +1,4 @@
+import { DetoxSlot } from '../detox/DetoxSlot';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
@@ -286,6 +287,8 @@ export function TodayPage() {
           )}
 
           <CountdownStrip />
+
+          <DetoxSlot />
 
           {hasRibbon && view.phase !== 'rest' && (
             <section className="section" aria-label="Dải thời gian trong ngày">

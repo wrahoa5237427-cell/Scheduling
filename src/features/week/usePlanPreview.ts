@@ -5,7 +5,7 @@ import { estimateBias } from '../../engine/estimates';
 import { assess } from '../../engine/feasibility';
 import type { Feasibility } from '../../engine/feasibility';
 import { yieldFactor } from '../../engine/insights';
-import { isAutoReplaceable, planHorizonEnd } from '../../engine/missed';
+import { isAutoReplaceable, planHorizonEnd, settleCovered } from '../../engine/missed';
 import type { PlanArea } from '../../engine/planner';
 import { planSchedule } from '../../engine/schedule';
 import type { ScheduleResult } from '../../engine/schedule';
@@ -52,7 +52,9 @@ export function usePlanPreview(ws: string, targetOverride?: Record<string, numbe
     for (const id of Object.keys(spent)) spent[id] = Math.round(spent[id]);
     // Khối đang có timer chạy không bị xếp lại: nó được giữ nguyên và engine tránh đè lên nó.
     const replaced = (b: PlanBlock) => isAutoReplaceable(b, fromDay, horizonEnd, runningBlockId);
-    const keep = plan.filter((b) => b.day >= ws && b.day <= horizonEnd && !replaced(b));
+    // Khối đã được học phủ đủ coi như xong: được giữ lại, không bị xếp lại.
+    const settled = settleCovered(plan, entries, today).plan;
+    const keep = settled.filter((b) => b.day >= ws && b.day <= horizonEnd && !replaced(b));
     const planAreas: PlanArea[] = areas.map((a) => ({
       id: a.id,
       kind: a.kind,

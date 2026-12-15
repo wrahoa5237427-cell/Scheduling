@@ -274,5 +274,11 @@ Không khối nào nằm ngoài khung học thật (không đè việc cố đ�
 
 **Phát hiện cần biết.** Hunt 2018 (giới hạn 30 phút) là nghiên cứu hay được trích nhất, nhưng bốn thí nghiệm năm 2026 (Bradley, 873 người) không lặp lại được, và các tác giả gợi ý giảm theo tỷ lệ 10 đến 20%. Vì vậy nhiệm vụ giảm thời gian dùng mốc tương đối, nhãn "Chưa rõ", và mục `time_limit` ở Dọn môi trường được hạ từ "vừa" xuống "lẫn lộn". Mục `gate` được sửa: điều hiệu quả trong nghiên cứu one sec là khoảng chờ kèm lựa chọn bỏ qua ngay, còn lời nhắc bắt suy nghĩ đứng riêng thì không thấy tác dụng (trước đó ghi nhầm là câu hỏi "mở để làm gì" có tác dụng).
 
-**Kiểm.** `detox.test.ts` 33 test: catalog (mọi nhiệm vụ có nhãn, giới hạn, nguồn https; không "chưa được kiểm chứng", không "nghiện"), an toàn (không gỡ hay chặn app nhắn tin hoặc YouTube xem video dài), phân mức, ngày đạt, lên và lùi cấp, trần theo mức, dải 7 ngày. Giao diện đã chạy thử trong jsdom với dữ liệu giả (`app/smoke`, 23 kiểm tra): bắt đầu, tích và bỏ tích, check-in, đổi cấp, dừng, lỗi lưu thì hoàn lại, bảng chưa tồn tại. Chưa xem trên trình duyệt thật.
+**Kiểm.** `detox.test.ts` 33 test: catalog (mọi nhiệm vụ có nhãn, giới hạn, nguồn https; không "chưa được kiểm chứng", không "nghiện"), an toàn (không gỡ hay chặn app nhắn tin hoặc YouTube xem video dài), phân mức, ngày đạt, lên và lùi cấp, trần theo mức, dải 7 ngày. Giao diện đã chạy thử trong jsdom với dữ liệu giả (`app/smoke`, 32 kiểm tra): bắt đầu, tích và bỏ tích, check-in, đổi cấp, dừng, lỗi lưu thì hoàn lại, bảng chưa tồn tại. Chưa xem trên trình duyệt thật.
+
+## Cập nhật v8: khối được học tự do phủ đủ, thẻ Trại cai nghiện ở trang Hôm nay
+
+**Lỗi đã sửa.** Giao diện coi khối là đã học nếu `coveredMinutes` đạt `COVER_RATIO` (nửa thời lượng), nhưng DB chỉ đổi `status` thành `done` khi phiên bắt đầu TỪ khối đó. Khối học tự do vẫn `planned` nên bị tính là khối bỏ sót và bị `deleteAutoPlanBlocks` xóa khi xếp lại (số phút không mất vì nằm ở `time_entries`). Nay `settleCovered(plan, entries, today)` (engine/missed.ts) đổi các khối đó thành `done` trong bản dùng để tính (`usePlanPreview`, `useAutoPlan`) và `replacePlan` lưu `done` vào DB trước khi xóa. Có 3 test trong `autoplan.test.ts`.
+
+**Thẻ ở trang Hôm nay.** `DetoxSlot` (nhẹ, trong gói chính) tải `DetoxTodayCard` khi cần. Bảng chưa có hoặc lỗi mạng thì không hiện gì, không làm phiền trang chính. Dữ liệu lấy bằng `useDetox`, có bản chụp trong máy nên không bị giật.
 

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Area, PlanBlock, Task } from '../types.ts';
+import type { Area, PlanBlock, Task, TimeEntry } from '../types.ts';
 import { DEFAULT_PREFS } from '../lib/prefs.ts';
 import { addDays } from '../lib/dates.ts';
 import { decideAutoPlan, planSignature } from './autoplan.ts';
 import { safePrefs } from './guard.ts';
-import { discountMissed, isAutoReplaceable, isMissed, planHorizonEnd } from './missed.ts';
+import { discountMissed, isAutoReplaceable, isMissed, planHorizonEnd, settleCovered } from './missed.ts';
 import type { PlanArea } from './planner.ts';
 import { planSchedule } from './schedule.ts';
 
@@ -217,4 +217,43 @@ test('(d) dấu cũ không có dấu | vẫn so sánh đúng (không cắt nhầ
   const d = run({ sig: 'abc', last: 'abc' });
   assert.equal(d.run, true, 'khác định dạng thì xếp lại một lần');
   assert.equal(d.reason, 'missed', 'cùng dữ liệu nên không phải do dữ liệu đổi');
+});
+
+// ---------------------------------------------------------------- khối được học tự do phủ đủ
+const study = (area: string, day: number, h: number, m: number, minutes: number): TimeEntry => {
+  const start = new Date(2026, 11, day, h, m);
+  return {
+    id: `e${day}${h}${m}`, area_id: area, project_id: null, task_id: null, started_at: start.toISOString(),
+    ended_at: new Date(start.getTime() + minutes * 60_000).toISOString(), duration_seconds: minutes * 60, outcome: null,
+    next_step: null, planned_seconds: null, distractions: 0, tab_leaves: 0, plan_block_id: null, away_seconds: 0,
+  } as TimeEntry;
+};
+
+test('settleCovered: khối được học tự do phủ từ nửa thời lượng trở lên thì coi là xong, và không còn là khối bỏ sót hay bị xóa khi xếp lại', () => {
+  const b = blk('a'); // 08:00 đến 09:00, toán, hôm nay
+  const r = settleCovered([b], [study('math', 11, 8, 5, 40)], TODAY);
+  assert.deepEqual(r.settledIds, ['a']);
+  assert.equal(r.plan[0].status, 'done');
+  assert.equal(b.status, 'planned', 'không sửa dữ liệu gốc');
+  assert.equal(isMissed(r.plan[0], TODAY, 700), false);
+  assert.equal(isAutoReplaceable(r.plan[0], TODAY, planHorizonEnd(TODAY, WEEK)), false);
+});
+
+test('settleCovered: phủ chưa tới nửa, sai lĩnh vực, sai ngày hoặc khối ngày khác thì giữ nguyên', () => {
+  const b = blk('a');
+  assert.deepEqual(settleCovered([b], [study('math', 11, 8, 0, 29)], TODAY).settledIds, [], '29 phút trên 60 là chưa đủ nửa');
+  assert.deepEqual(settleCovered([b], [study('math', 11, 8, 0, 30)], TODAY).settledIds, ['a'], 'đúng nửa thì đủ');
+  assert.deepEqual(settleCovered([b], [study('phys', 11, 8, 0, 50)], TODAY).settledIds, [], 'khác lĩnh vực');
+  assert.deepEqual(settleCovered([b], [study('math', 10, 8, 0, 50)], TODAY).settledIds, [], 'học ngày hôm trước');
+  const tomorrow = blk('t', { day: addDays(TODAY, 1) });
+  assert.deepEqual(settleCovered([tomorrow], [study('math', 12, 8, 0, 50)], TODAY).settledIds, [], 'chỉ xét khối hôm nay');
+  assert.deepEqual(settleCovered([blk('d', { status: 'done' })], [study('math', 11, 8, 0, 50)], TODAY).settledIds, [], 'đã xong rồi thì thôi');
+});
+
+test('settleCovered: khối thủ công đã khóa cũng được coi là xong khi đã học đủ, nên không gây xếp lại', () => {
+  const pinned = blk('p', { source: 'manual', locked: true });
+  const r = settleCovered([pinned], [study('math', 11, 8, 0, 45)], TODAY);
+  assert.deepEqual(r.settledIds, ['p']);
+  const d = decideAutoPlan({ sig: 's1', last: 's1|', plan: r.plan, today: TODAY, weekStart: WEEK, nowMin: 700, runningId: null });
+  assert.equal(d.run, false);
 });
